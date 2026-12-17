@@ -2517,19 +2517,6 @@ External-display behavior, sustained live throughput and physical display/A/V
 results remain unmeasured. Runtime evidence here is arm64; the PyroWave static
 library also cross-compiles for x86_64, without an Intel runtime test.
 
-For the current Windows setup, ALLYTWO is this client and also the SMB server;
-the Sunshine host is another LAN machine. The private live portable installation
-is `\\allytwo\ChaseShare\MoonlightPortable-x64-6.1.0-vrr-lite`.
-Keep its stable name. `AllyShare` is an open host-log drop and must not receive
-release builds or profile/settings data.
-
-An incremental local link is not publication. A requested ChaseShare update
-also needs staging, changed diagnostics, refreshed ZIP, process-safety checks,
-complete copy, source/live hashes, and the UNC replay smoke test. Preserve
-`portable.dat.inactive`, dependencies, and tools; do not overwrite a running
-gaming installation. Follow the complete commands in AGENTS.md rather than
-reconstructing them from this architectural summary.
-
 When maintaining this document:
 
 - Update the baseline and affected explanations when active behavior changes.

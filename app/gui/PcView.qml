@@ -73,6 +73,19 @@ CenteredGridView {
         if (count === 0 || addingPc) addPcDialog.open()
         else if (currentItem) currentItem.activateHost()
     }
+    function wakeHost(row) {
+        var host = computerModel.get(row)
+        if (!host.wakeable) {
+            errorDialog.text = qsTr("Moonlight can't wake %1 because it doesn't know the PC's network adapter (MAC) address yet.").arg(host.name)
+            errorDialog.helpText = qsTr("Turn the PC on manually and connect to it once while it's online and paired, so Moonlight can save the address. Wake-on-LAN must also be enabled in the PC's BIOS and network adapter settings.")
+            errorDialog.open()
+            return
+        }
+        computerModel.wakeComputer(row)
+        wakeDialog.text = qsTr("Sent a Wake-on-LAN request to %1.").arg(host.name) + "\n\n" +
+            qsTr("It can take a minute for the PC to start and show as online. If it never wakes, check that Wake-on-LAN is enabled in its BIOS and network adapter settings, and that it is connected by Ethernet.")
+        wakeDialog.open()
+    }
     function optionsAction() { if (currentItem && !addingPc) currentItem.openOptions(false) }
     Keys.onMenuPressed: optionsAction()
     function refreshHost() { selectedHost = computerModel.get(currentIndex) }
@@ -279,7 +292,7 @@ CenteredGridView {
                 }
                 NavigableMenuItem {
                     text: qsTr("Wake PC")
-                    onTriggered: computerModel.wakeComputer(index)
+                    onTriggered: pcGrid.wakeHost(index)
                     visible: !model.online && model.wakeable
                 }
                 NavigableMenuItem {
@@ -349,9 +362,7 @@ CenteredGridView {
                     pairDialog.open()
                 }
             } else if (!model.online) {
-                // Using open() here because it may be activated by keyboard
-                if (model.wakeable) computerModel.wakeComputer(index)
-                else openOptions(false)
+                pcGrid.wakeHost(index)
             }
         }
 
@@ -397,6 +408,13 @@ CenteredGridView {
             ConsoleText { Layout.fillWidth: true; role: "secondary"; text: qsTr("For Sunshine, open the PIN page in its web interface."); wrapMode: Text.Wrap }
             ConsoleText { role: "secondary"; text: qsTr("Waiting for host…") }
         }
+    }
+
+    NavigableMessageDialog {
+        id: wakeDialog
+        objectName: "wakeDialog"
+        imageSrc: "qrc:/res/baseline-check_circle_outline-24px.svg"
+        standardButtons: Dialog.Ok
     }
 
     NavigableMessageDialog {

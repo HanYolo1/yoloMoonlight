@@ -1110,6 +1110,8 @@ private slots:
         auto focusedText = [&]() { return root->activeFocusItem() ? root->activeFocusItem()->property("text").toString() : QString(); };
         press(SDL_CONTROLLER_BUTTON_X);
         QTRY_COMPARE(focusedText(), QString("View All Apps"));
+        // The menu must be wide enough to see, not collapsed to its border.
+        QVERIFY(root->activeFocusItem()->width() > 100);
         press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
         QTRY_COMPARE(focusedText(), QString("Test Network"));
         press(SDL_CONTROLLER_BUTTON_B);
@@ -1134,6 +1136,29 @@ private slots:
         press(SDL_CONTROLLER_BUTTON_A);
         QTRY_VERIFY(root->activeFocusItem() && root->activeFocusItem()->property("placeholderText").toString() == "Living Room PC");
         press(SDL_CONTROLLER_BUTTON_B);
+        QTRY_VERIFY(pcs->hasActiveFocus());
+
+        // Waking from the menu sends the request for that PC and says so.
+        ConsoleHostModel::wakeRequests.clear();
+        QTest::mouseClick(root, Qt::RightButton, Qt::NoModifier, tile->mapToScene(secondTile).toPoint());
+        QTRY_COMPARE(focusedText(), QString("Wake PC"));
+        press(SDL_CONTROLLER_BUTTON_A);
+        QTRY_COMPARE(ConsoleHostModel::wakeRequests, QList<int>{1});
+        auto* wakeDialog = root->findChild<QObject*>("wakeDialog");
+        QVERIFY(wakeDialog);
+        QTRY_VERIFY(wakeDialog->property("opened").toBool());
+        QVERIFY(wakeDialog->property("text").toString().contains("Living Room PC"));
+        press(SDL_CONTROLLER_BUTTON_B);
+        QTRY_VERIFY(!wakeDialog->property("visible").toBool());
+
+        // The primary action on an offline PC wakes it directly.
+        ConsoleHostModel::wakeRequests.clear();
+        QTRY_VERIFY(pcs->hasActiveFocus());
+        press(SDL_CONTROLLER_BUTTON_A);
+        QTRY_COMPARE(ConsoleHostModel::wakeRequests, QList<int>{1});
+        QTRY_VERIFY(wakeDialog->property("opened").toBool());
+        press(SDL_CONTROLLER_BUTTON_B);
+        QTRY_VERIFY(!wakeDialog->property("visible").toBool());
     }
     void desktopLibraryLaunch_data() {
         QTest::addColumn<QSize>("size");
