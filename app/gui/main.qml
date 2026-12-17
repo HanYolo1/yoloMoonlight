@@ -546,7 +546,7 @@ ApplicationWindow {
         standardButtons: Dialog.Ok | Dialog.Cancel
         text: qsTr("This version of Moonlight isn't optimized for your PC. Please download the '%1' version of Moonlight for the best streaming performance.").arg(SystemProperties.friendlyNativeArchName)
         onAccepted: {
-            Qt.openUrlExternally("https://github.com/Nonary/moonlight-qt/releases");
+            Qt.openUrlExternally("https://github.com/HanYolo1/yoloMoonlight/releases");
         }
     }
 

@@ -182,23 +182,29 @@ void ComputerModel::deleteComputer(int computerIndex)
 class DeferredWakeHostTask : public QRunnable
 {
 public:
-    DeferredWakeHostTask(NvComputer* computer)
+    // Work on a snapshot: the host can be deleted while the packets are sent.
+    DeferredWakeHostTask(const NvComputer& computer)
         : m_Computer(computer) {}
 
     void run()
     {
-        m_Computer->wake();
+        m_Computer.wake();
     }
 
 private:
-    NvComputer* m_Computer;
+    NvComputer m_Computer;
 };
 
 void ComputerModel::wakeComputer(int computerIndex)
 {
     Q_ASSERT(computerIndex < m_Computers.count());
 
-    DeferredWakeHostTask* wakeTask = new DeferredWakeHostTask(m_Computers[computerIndex]);
+    NvComputer* computer = m_Computers[computerIndex];
+    DeferredWakeHostTask* wakeTask;
+    {
+        QReadLocker lock(&computer->lock);
+        wakeTask = new DeferredWakeHostTask(*computer);
+    }
     QThreadPool::globalInstance()->start(wakeTask);
 }
 
