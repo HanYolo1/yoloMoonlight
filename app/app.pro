@@ -527,7 +527,8 @@ win32:!winrt {
         streaming/video/ffmpeg-renderers/dxgiwaitable.h \
         streaming/video/ffmpeg-renderers/d3d11decodecompletion.h \
         streaming/video/ffmpeg-renderers/d3d11fencewait.h \
-        streaming/video/ffmpeg-renderers/d3d11presentpolicy.h
+        streaming/video/ffmpeg-renderers/d3d11presentpolicy.h \
+        streaming/video/ffmpeg-renderers/hdr10metadata.h
 }
 macx {
     message(VideoToolbox renderer selected)

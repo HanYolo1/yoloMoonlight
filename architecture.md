@@ -1424,7 +1424,11 @@ around decode-context `Signal`/`Wait`/`Flush`. Lock order is presentation, then
 context.
 
 Preparation binds and clears the backbuffer, renders video and overlays, and sets
-colorspace/HDR state. Direct decoder texture binding follows stock Moonlight on
+colorspace/HDR state. On the swap chain path, an HDR10 (PQ) frame's mastering-display
+and content-light side data is passed to `SetHDRMetaData` when it changes, and
+cleared when the stream returns to SDR. All-zero metadata (GeForce Experience)
+is not sent. A composition surface has no metadata call, so it keeps Windows
+defaults. Direct decoder texture binding follows stock Moonlight on
 Intel and on separate decode/render devices. AMD/NVIDIA single-device sessions
 keep the compatibility copy below 4K; 4K streams bind when the GPU has Feature
 Level 11.1+ or D3D11 fences. It holds the presentation lock while manipulating
