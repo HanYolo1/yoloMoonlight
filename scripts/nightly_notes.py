@@ -6,7 +6,8 @@ import re
 import subprocess
 from pathlib import Path
 
-REPOSITORIES = {'Nonary/vibeshine', 'Nonary/Vibepollo', 'Nonary/moonlight-qt'}
+MOONLIGHT_REPOSITORIES = {'Nonary/moonlight-qt', 'HanYolo1/yoloMoonlight'}
+REPOSITORIES = {'Nonary/vibeshine', 'Nonary/Vibepollo'} | MOONLIGHT_REPOSITORIES
 
 
 def run(*args):
@@ -22,7 +23,7 @@ def exact_sha(value):
 def sequence(repo, tag, version=None, source=None):
     if repo not in REPOSITORIES:
         raise ValueError('Repository is not in the nightly allowlist')
-    if repo == 'Nonary/moonlight-qt':
+    if repo in MOONLIGHT_REPOSITORIES:
         match = re.fullmatch(r'v6\.[12]\.0-daily\.([1-9][0-9]*)', tag)
         if not match or (version is not None and tag != 'v' + version):
             raise ValueError('Invalid Moonlight nightly identity')
@@ -67,7 +68,7 @@ def previous_release(repo, releases, metadata_reader, tag_resolver):
             sha = exact_sha(metadata.get('source_commit'))
             if not isinstance(metadata.get('version'), str) or metadata.get('nightly_sequence') != sequence(repo, tag, metadata['version'], sha):
                 raise ValueError('Published nightly version/sequence mismatch')
-            if repo == 'Nonary/moonlight-qt' and 'windows_product_version' in metadata and metadata['windows_product_version'] != f'6.2.{metadata["nightly_sequence"]}':
+            if repo in MOONLIGHT_REPOSITORIES and 'windows_product_version' in metadata and metadata['windows_product_version'] != f'6.2.{metadata["nightly_sequence"]}':
                 raise ValueError('Published nightly Windows product version mismatch')
             if tag_resolver(tag) != sha:
                 raise ValueError('Published nightly tag does not match metadata source')
@@ -91,7 +92,7 @@ def make_notes(repo, tag, version, source, previous, commits, ancestor=True):
                     previous_source_commit=old, changelog_range=f'{old}..{source}' if old else None,
                     compare_url=compare, first_nightly=first, no_source_changes=unchanged,
                     commits_total=len(commits), commits_listed=len(commits))
-    if repo == 'Nonary/moonlight-qt':
+    if repo in MOONLIGHT_REPOSITORIES:
         metadata['windows_product_version'] = f'6.2.{seq}'
         return moonlight_notes(repo, tag, version, previous, commits, compare, ancestor), metadata
     notes = [f'## Nightly changes ({version})', '', f'Source: [{source}](https://github.com/{repo}/commit/{source})', '']
@@ -175,7 +176,7 @@ def generate(repo, tag, version, source, assets, notes):
     if run('git', 'rev-parse', source + '^{commit}') != source:
         raise ValueError('Pinned source commit cannot be resolved exactly')
     previous = load_previous(repo)
-    if repo == 'Nonary/moonlight-qt' and not has_source_changes(source, previous):
+    if repo in MOONLIGHT_REPOSITORIES and not has_source_changes(source, previous):
         raise ValueError('Source unchanged from the last published nightly; refusing duplicate publication')
     commits, ancestor = [], True
     if previous:
@@ -191,11 +192,11 @@ def generate(repo, tag, version, source, assets, notes):
             commits.append((exact_sha(fields[index].strip()), fields[index + 1]))
     body, metadata = make_notes(repo, tag, version, source, previous, commits, ancestor)
     root = Path(assets)
-    if repo == 'Nonary/moonlight-qt':
+    if repo in MOONLIGHT_REPOSITORIES:
         metadata['artifacts'] = artifact_metadata(root, source)
     # API-visible identity is generated only after the existing qualification gates.
     # The asset stays available for installed clients using the old contract.
-    if repo != 'Nonary/moonlight-qt':
+    if repo not in MOONLIGHT_REPOSITORIES:
         evidence = root / 'daily-manifest.json'
         if evidence.is_file():
             metadata['qualification'] = json.loads(evidence.read_text(encoding='utf-8'))
