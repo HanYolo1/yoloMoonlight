@@ -66,7 +66,8 @@ public:
     QStringList hostsMissingCalibrationProtocol;
     QVariantList calibrationHosts = {QVariantMap{{"name","Gaming PC"},{"uuid","host-one"}},
                                      QVariantMap{{"name","Studio PC"},{"uuid","host-two"}}};
-    Q_INVOKABLE void wakeComputer(int) {}
+    inline static QList<int> wakeRequests;
+    Q_INVOKABLE void wakeComputer(int row) { wakeRequests.append(row); }
     Q_INVOKABLE void renameComputer(int,const QString&) {}
     Q_INVOKABLE void deleteComputer(int) {}
     Q_INVOKABLE void testConnectionForComputer(int) {}
