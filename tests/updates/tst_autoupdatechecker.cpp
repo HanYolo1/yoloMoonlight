@@ -304,7 +304,7 @@ private slots:
 #if defined(Q_OS_WIN)
         QCOMPARE(notifications.size(), 1);
         QCOMPARE(notifications[0][0].toString(), QString("6.1.0-vrr18"));
-        QCOMPARE(notifications[0][1].toString(), QString("https://github.com/Nonary/moonlight-qt/releases/tag/v6.1.0-vrr18"));
+        QCOMPARE(notifications[0][1].toString(), QString("https://github.com/HanYolo1/yoloMoonlight/releases/tag/v6.1.0-vrr18"));
 #else
         QCOMPARE(notifications.size(), 0);
 #endif
