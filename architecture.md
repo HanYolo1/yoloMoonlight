@@ -530,6 +530,19 @@ After successful submission it retains a metadata copy and submission timestamp
 in matching queues. The original compressed payload pointers become invalid
 after completion and must not be retained as frame storage.
 
+If `avcodec_send_packet()` fails, the decoder flushes the FFmpeg context, drops
+all in-flight metadata queues (`m_FramesIn = m_FramesOut`), and returns
+`DR_NEED_IDR`. Without the flush, a rejected packet can stay inside the codec and
+make the requested IDR fail with `EAGAIN` as well. Repeated failures still reach
+the synthetic `SDL_RENDER_DEVICE_RESET` threshold.
+
+Some hardware decoders leave color metadata unset. Before a decoded frame is
+handed on, unspecified range, colorspace, primaries and transfer are filled from
+the negotiated decoder color settings; while the host reports HDR mode, an unset
+colorspace becomes BT.2020 and an unset transfer becomes SMPTE 2084 (PQ). The
+D3D11 renderer selects its HDR swapchain colorspace from `color_trc`, so this
+fallback keeps HDR output from depending on the decoder tagging every frame.
+
 For each output `AVFrame`, the decoder associates queued metadata with that
 output, stamps decode completion, and copies frame number, RTP identity,
 receive/reassembly time, and decode-submit time into the VRR frame record.
@@ -2251,7 +2264,11 @@ providing buffering for audio jitter. It uses pending-audio and device-queue
 limits (including 30 ms and 50 ms checks) rather than video timestamps to control
 backpressure. Audio startup intentionally discards an initial backlog of about
 500 ms; renderer reinitialization similarly prevents downtime becoming permanent
-queued audio latency. Muting can suppress audio processing without retiming VRR.
+queued audio latency. A failed `SDL_QueueAudio()` (for example when an HDMI
+audio endpoint disappears during a display mode or HDR change) returns failure
+from `submitAudio()`, which triggers that reinitialization path instead of
+leaving the stream silent. Muting can suppress audio processing without
+retiming VRR.
 
 Input goes from SDL handlers to common-library input APIs and a separate sender.
 The direct Steam Controller (2026) path bypasses SDL's gamepad button handler.
