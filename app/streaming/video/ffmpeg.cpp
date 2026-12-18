@@ -3386,6 +3386,9 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
         avcodec_flush_buffers(m_VideoDecoderCtx);
         m_FramesIn = m_FramesOut;
         m_FrameInfoQueue.clear();
+        m_FrameSubmitTimeQueue.clear();
+        m_FrameDecodeHoldQueue.clear();
+        m_FrameLostPacketsQueue.clear();
 
         // If we've failed a bunch of decodes in a row, the decoder/renderer is
         // clearly unhealthy, so let's generate a synthetic reset event to trigger
