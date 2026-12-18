@@ -2705,7 +2705,97 @@ bool D3D11VARenderer::prepareFrameForPresent(AVFrame* frame, uint64_t decodeBoun
         m_LastColorTrc = frame->color_trc;
     }
 
+    updateHdrMetadata(frame);
+
     return true;
+}
+
+void D3D11VARenderer::updateHdrMetadata(const AVFrame* frame)
+{
+    // The host's mastering display and content light levels tell the display
+    // how bright the stream really is, so its tone mapping does not have to
+    // assume a 1,000 or 10,000 nit master. ffmpeg.cpp attaches the host's
+    // metadata to every frame unless the bitstream already carries its own.
+    Hdr10Metadata metadata;
+    const bool hdr = frame->color_trc == AVCOL_TRC_SMPTE2084;
+    if (hdr) {
+        if (const AVFrameSideData* sideData =
+                av_frame_get_side_data(frame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA)) {
+            const auto mastering = reinterpret_cast<const AVMasteringDisplayMetadata*>(sideData->data);
+            if (mastering->has_primaries) {
+                for (int i = 0; i < 3; i++) {
+                    metadata.primaries[i][0] = Hdr10Metadata::chromaticity(av_q2d(mastering->display_primaries[i][0]));
+                    metadata.primaries[i][1] = Hdr10Metadata::chromaticity(av_q2d(mastering->display_primaries[i][1]));
+                }
+                metadata.whitePoint[0] = Hdr10Metadata::chromaticity(av_q2d(mastering->white_point[0]));
+                metadata.whitePoint[1] = Hdr10Metadata::chromaticity(av_q2d(mastering->white_point[1]));
+            }
+            if (mastering->has_luminance) {
+                metadata.maxMasteringLuminance = Hdr10Metadata::nits(av_q2d(mastering->max_luminance), 65535);
+                metadata.minMasteringLuminance = Hdr10Metadata::tenThousandthNits(av_q2d(mastering->min_luminance));
+            }
+        }
+        if (const AVFrameSideData* sideData =
+                av_frame_get_side_data(frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL)) {
+            const auto light = reinterpret_cast<const AVContentLightMetadata*>(sideData->data);
+            metadata.maxContentLightLevel = static_cast<uint16_t>(Hdr10Metadata::nits(light->MaxCLL, 65535));
+            metadata.maxFrameAverageLightLevel = static_cast<uint16_t>(Hdr10Metadata::nits(light->MaxFALL, 65535));
+        }
+    }
+
+    const bool wanted = hdr && metadata.hasAnyValue();
+    if (wanted && m_HdrMetadataApplied && metadata == m_LastHdrMetadata) return;
+    if (!wanted && !m_HdrMetadataApplied) return;
+
+    // A composition surface has no HDR metadata call; Windows keeps the
+    // display's own defaults there.
+    if (m_CompositionPresenter.active()) {
+        if (wanted && !m_HdrMetadataUnsupportedLogged) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "HDR static metadata is not available with composition presentation");
+            m_HdrMetadataUnsupportedLogged = true;
+        }
+        return;
+    }
+
+    HRESULT hr;
+    if (wanted) {
+        DXGI_HDR_METADATA_HDR10 dxgi = {};
+        dxgi.RedPrimary[0] = metadata.primaries[0][0];
+        dxgi.RedPrimary[1] = metadata.primaries[0][1];
+        dxgi.GreenPrimary[0] = metadata.primaries[1][0];
+        dxgi.GreenPrimary[1] = metadata.primaries[1][1];
+        dxgi.BluePrimary[0] = metadata.primaries[2][0];
+        dxgi.BluePrimary[1] = metadata.primaries[2][1];
+        dxgi.WhitePoint[0] = metadata.whitePoint[0];
+        dxgi.WhitePoint[1] = metadata.whitePoint[1];
+        dxgi.MaxMasteringLuminance = metadata.maxMasteringLuminance;
+        dxgi.MinMasteringLuminance = metadata.minMasteringLuminance;
+        dxgi.MaxContentLightLevel = metadata.maxContentLightLevel;
+        dxgi.MaxFrameAverageLightLevel = metadata.maxFrameAverageLightLevel;
+        hr = m_SwapChain->SetHDRMetaData(DXGI_HDR_METADATA_TYPE_HDR10, sizeof(dxgi), &dxgi);
+        if (SUCCEEDED(hr)) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "HDR static metadata: mastering %u-%.4f nits, MaxCLL %u, MaxFALL %u",
+                        metadata.maxMasteringLuminance,
+                        metadata.minMasteringLuminance / 10000.0,
+                        metadata.maxContentLightLevel,
+                        metadata.maxFrameAverageLightLevel);
+        }
+    }
+    else {
+        hr = m_SwapChain->SetHDRMetaData(DXGI_HDR_METADATA_TYPE_NONE, 0, nullptr);
+    }
+    if (FAILED(hr)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "IDXGISwapChain4::SetHDRMetaData() failed: %x",
+                     hr);
+    }
+
+    // Record the attempt even when it fails so a refusal is not retried and
+    // logged on every frame.
+    m_LastHdrMetadata = metadata;
+    m_HdrMetadataApplied = wanted;
 }
 
 bool D3D11VARenderer::initializeVrrPresentReadyFence()
@@ -3698,6 +3788,7 @@ bool D3D11VARenderer::restoreFixedPresentation(VrrFallbackReason reason)
             return false;
         }
         m_LastColorTrc = AVCOL_TRC_UNSPECIFIED;
+        m_HdrMetadataApplied = false;
     }
     // A failed worker startup falls back to the legacy Present-throttled path.
     // The creation flag must survive ResizeBuffers; simply stop CPU admission

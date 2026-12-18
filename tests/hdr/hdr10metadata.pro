@@ -1,0 +1,9 @@
+TEMPLATE = app
+TARGET = tst_hdr10metadata
+CONFIG += console c++17 testcase
+CONFIG -= app_bundle
+QT += testlib
+QT -= gui
+INCLUDEPATH += $$PWD/../../app/streaming/video/ffmpeg-renderers
+SOURCES += $$PWD/tst_hdr10metadata.cpp
+HEADERS += $$PWD/../../app/streaming/video/ffmpeg-renderers/hdr10metadata.h

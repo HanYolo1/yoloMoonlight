@@ -7,6 +7,7 @@
 #include "d3d11decodecompletion.h"
 #include "d3d11pyrowave.h"
 #include "d3d11presentpolicy.h"
+#include "hdr10metadata.h"
 #include "ivrrframepresenter.h"
 #include "renderer.h"
 
@@ -19,6 +20,7 @@
 
 extern "C" {
 #include <libavutil/hwcontext_d3d11va.h>
+#include <libavutil/mastering_display_metadata.h>
 }
 
 #include <wrl/client.h>
@@ -111,6 +113,7 @@ private:
     bool setupSwapchainDependentResources();
     bool setupVideoTexture(AVHWFramesContext* framesContext); // for !m_BindDecoderOutputTextures
     bool setupTexturePoolViews(AVHWFramesContext* framesContext); // for m_BindDecoderOutputTextures
+    void updateHdrMetadata(const AVFrame* frame);
     bool prepareFrameForPresent(AVFrame* frame, uint64_t decodeBoundary = 0,
                                 const VrrPresentRequest* request = nullptr,
                                 VrrPrepareResult* result = nullptr);
@@ -228,6 +231,10 @@ private:
     int m_DisplayWidth;
     int m_DisplayHeight;
     AVColorTransferCharacteristic m_LastColorTrc;
+    // Static HDR10 metadata last given to the swap chain, if any.
+    Hdr10Metadata m_LastHdrMetadata;
+    bool m_HdrMetadataApplied = false;
+    bool m_HdrMetadataUnsupportedLogged = false;
 
     bool m_AllowTearing;
     bool m_VrrTearingSupported;
