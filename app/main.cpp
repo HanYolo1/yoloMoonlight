@@ -64,6 +64,9 @@
 #include "backend/networkbuffers.h"
 #include "gui/sdlgamepadkeynavigation.h"
 #include "windowsvblankvirtualization.h"
+#include "singleinstance.h"
+
+#include <QWindow>
 
 #if defined(Q_OS_WIN32)
 #define IS_UNSPECIFIED_HANDLE(x) ((x) == INVALID_HANDLE_VALUE || (x) == NULL)
@@ -1097,6 +1100,17 @@ int main(int argc, char *argv[])
         qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#3F51B5");
     }
 
+    // Only the normal GUI is limited to one copy. Command-line quit, pair
+    // and list must still run beside it.
+    SingleInstanceGuard* instanceGuard = nullptr;
+    if (commandLineParserResult == GlobalCommandLineParser::NormalStartRequested) {
+        instanceGuard = new SingleInstanceGuard(&app);
+        if (instanceGuard->notifyRunningInstance()) {
+            qInfo() << "yoloMoonlight is already running; asked it to come to the front";
+            return 0;
+        }
+    }
+
     QQmlApplicationEngine engine;
     QString initialView;
     bool hasGUI = true;
@@ -1154,6 +1168,22 @@ int main(int argc, char *argv[])
         engine.load(QUrl(QStringLiteral("qrc:/gui/main.qml")));
         if (engine.rootObjects().isEmpty())
             return -1;
+
+        if (instanceGuard != nullptr) {
+            QObject::connect(instanceGuard, &SingleInstanceGuard::activationRequested, &app, [&engine] {
+                auto* window = qobject_cast<QWindow*>(engine.rootObjects().constFirst());
+                // While streaming the Qt window is hidden behind the stream
+                // window; leave it there rather than cover the stream.
+                if (window == nullptr || !window->isVisible()) {
+                    return;
+                }
+                if (window->windowStates() & Qt::WindowMinimized) {
+                    window->showNormal();
+                }
+                window->raise();
+                window->requestActivate();
+            });
+        }
     }
 
     int err = app.exec();
