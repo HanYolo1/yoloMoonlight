@@ -192,6 +192,11 @@ def generate(repo, tag, version, source, assets, notes):
             commits.append((exact_sha(fields[index].strip()), fields[index + 1]))
     body, metadata = make_notes(repo, tag, version, source, previous, commits, ancestor)
     root = Path(assets)
+    if repo in MOONLIGHT_REPOSITORIES and not any(p.suffix in ('.AppImage', '.flatpak') for p in root.iterdir()):
+        # Windows-only nightly: drop the Linux install instructions.
+        start, end = body.find('### Linux installation'), body.find('<details>')
+        if 0 <= start < end:
+            body = body[:start] + 'This nightly contains Windows packages only.\n\n' + body[end:]
     if repo in MOONLIGHT_REPOSITORIES:
         metadata['artifacts'] = artifact_metadata(root, source)
     # API-visible identity is generated only after the existing qualification gates.

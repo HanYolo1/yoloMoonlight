@@ -12,6 +12,11 @@ on:
         type: boolean
         required: false
         default: false
+      windows_only:
+        description: Windows only (faster; that source then cannot get a full release until master changes)
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -68,17 +73,17 @@ jobs:
     with:
       ci_version: ${{ needs.prepare.outputs.ci_version }}
       source_ref: ${{ needs.prepare.outputs.source_sha }}
-      build_macos: true
+      build_macos: ${{ !(github.event_name == 'workflow_dispatch' && inputs.windows_only) }}
   linux:
     needs: prepare
-    if: needs.prepare.outputs.should_release == 'true'
+    if: needs.prepare.outputs.should_release == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.windows_only)
     uses: ./.github/workflows/build-appimage.yml
     with:
       ci_version: ${{ needs.prepare.outputs.ci_version }}
       source_ref: ${{ needs.prepare.outputs.source_sha }}
   flatpak:
     needs: prepare
-    if: needs.prepare.outputs.should_release == 'true'
+    if: needs.prepare.outputs.should_release == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.windows_only)
     uses: ./.github/workflows/build-flatpak.yml
     with:
       ci_version: ${{ needs.prepare.outputs.ci_version }}
@@ -86,7 +91,7 @@ jobs:
   publish:
     needs: [prepare, windows, linux, flatpak]
     if: >-
-      needs.prepare.outputs.should_release == 'true' && needs.prepare.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.flatpak.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.publish) || (vars.DAILY_RELEASE_ENABLED == 'true' && vars.DAILY_RELEASE_SOURCE_BRANCH == 'master' && (github.event_name == 'schedule' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'ci(release): Start early nightly')))))
+      needs.prepare.outputs.should_release == 'true' && needs.prepare.result == 'success' && needs.windows.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.windows_only) || (needs.linux.result == 'success' && needs.flatpak.result == 'success')) && ((github.event_name == 'workflow_dispatch' && inputs.publish) || (vars.DAILY_RELEASE_ENABLED == 'true' && vars.DAILY_RELEASE_SOURCE_BRANCH == 'master' && (github.event_name == 'schedule' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'ci(release): Start early nightly')))))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -96,6 +101,7 @@ jobs:
       DAILY_TAG: ${{ needs.prepare.outputs.tag }}
       CI_VERSION: ${{ needs.prepare.outputs.ci_version }}
       SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+      WINDOWS_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.windows_only && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -107,18 +113,22 @@ jobs:
           name: Moonlight-Windows-Release-${{ needs.prepare.outputs.ci_version }}
           path: release-assets
       - uses: actions/download-artifact@v6
+        if: env.WINDOWS_ONLY != 'true'
         with:
           name: Moonlight-macOS-${{ needs.prepare.outputs.ci_version }}
           path: release-assets
       - uses: actions/download-artifact@v6
+        if: env.WINDOWS_ONLY != 'true'
         with:
           name: Moonlight-LinuxAppImage-${{ needs.prepare.outputs.ci_version }}
           path: release-assets
       - uses: actions/download-artifact@v6
+        if: env.WINDOWS_ONLY != 'true'
         with:
           name: Moonlight-Flatpak-${{ needs.prepare.outputs.ci_version }}
           path: release-assets
       - name: Verify exported Linux pair
+        if: env.WINDOWS_ONLY != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak ostree
@@ -149,6 +159,8 @@ jobs:
           assert current == os.environ['CI_VERSION'], 'Tag history changed while building; rerun from scratch'
           assets = Path('release-assets')
           expected = {f'yoloMoonlightSetup-{current}.exe', f'yoloMoonlightPortable-x64-{current}.zip', f'yoloMoonlight-{current}.dmg', f'yoloMoonlight-{current}-x86_64.AppImage', f'yoloMoonlight-{current}-x86_64.flatpak'}
+          if os.environ['WINDOWS_ONLY'] == 'true':
+              expected = {f'yoloMoonlightSetup-{current}.exe', f'yoloMoonlightPortable-x64-{current}.zip'}
           assert {p.name for p in assets.iterdir()} == expected, 'Unexpected or missing assets'
           assert all(p.is_file() and p.stat().st_size > 0 for p in assets.iterdir())
           PY
