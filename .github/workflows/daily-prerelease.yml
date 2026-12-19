@@ -125,6 +125,15 @@ jobs:
           python3 scripts/verify-linux-release-pair.py "$SOURCE_SHA" "$CI_VERSION" \
             "release-assets/Moonlight-$CI_VERSION-x86_64.AppImage" \
             "release-assets/Moonlight-$CI_VERSION-x86_64.flatpak" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Name release packages yoloMoonlight
+        run: |
+          set -euo pipefail
+          # Builds keep their upstream Moonlight file names internally; only the
+          # published release assets carry the yoloMoonlight name.
+          for f in release-assets/Moonlight*; do
+            mv -- "$f" "release-assets/yolo$(basename -- "$f")"
+          done
+          ls -l release-assets
       - name: Recheck remote history and verify exact assets
         run: |
           set -euo pipefail
@@ -139,7 +148,7 @@ jobs:
           current = module.next_version(subprocess.check_output(['git', 'tag', '--list'], text=True).splitlines())
           assert current == os.environ['CI_VERSION'], 'Tag history changed while building; rerun from scratch'
           assets = Path('release-assets')
-          expected = {f'MoonlightSetup-{current}.exe', f'MoonlightPortable-x64-{current}.zip', f'Moonlight-{current}.dmg', f'Moonlight-{current}-x86_64.AppImage', f'Moonlight-{current}-x86_64.flatpak'}
+          expected = {f'yoloMoonlightSetup-{current}.exe', f'yoloMoonlightPortable-x64-{current}.zip', f'yoloMoonlight-{current}.dmg', f'yoloMoonlight-{current}-x86_64.AppImage', f'yoloMoonlight-{current}-x86_64.flatpak'}
           assert {p.name for p in assets.iterdir()} == expected, 'Unexpected or missing assets'
           assert all(p.is_file() and p.stat().st_size > 0 for p in assets.iterdir())
           PY
@@ -153,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "$DAILY_TAG" --target "$SOURCE_SHA" --draft --prerelease --latest=false \
-            --title "Moonlight daily $CI_VERSION" --notes-file release-notes.md
+            --title "yoloMoonlight daily $CI_VERSION" --notes-file release-notes.md
           gh release upload "$DAILY_TAG" release-assets/*
       - name: Publish prerelease after upload verification
         run: |

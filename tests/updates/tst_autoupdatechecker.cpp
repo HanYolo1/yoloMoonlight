@@ -200,6 +200,30 @@ private slots:
                                       "6.2.1-daily.183", "6.3.0-daily.183", "6.2.0-vrr19"})
             QVERIFY(version(invalid).isEmpty());
     }
+    void nightlyYoloMoonlightAssetNames()
+    {
+        auto nightly = release("v6.2.0-daily.184", "yoloMoonlightPortable-x64-6.2.0-daily.184.zip", true);
+        auto assets = nightly["assets"].toArray();
+        for (const QString name : {"yoloMoonlightSetup-6.2.0-daily.184.exe", "yoloMoonlight-6.2.0-daily.184.dmg",
+                                   "yoloMoonlight-6.2.0-daily.184-x86_64.AppImage", "nightly-metadata.json", "SHA256SUMS"})
+            assets.append(QJsonObject{{"name", name}, {"state", "uploaded"}, {"size", 100}});
+        nightly["assets"] = assets;
+        embedIdentity(nightly);
+        QCOMPARE(AutoUpdateChecker::findUpdate({nightly}, version("6.2.0-daily.183"), "windows", "x86_64")
+                     .value("tag_name").toString(), QString("v6.2.0-daily.184"));
+        QVERIFY(!AutoUpdateChecker::findUpdate({nightly}, version("6.2.0-daily.183"), "windows", "arm64").isEmpty());
+        for (const QString platform : {"osx", "appimage"})
+            QVERIFY(!AutoUpdateChecker::findUpdate({nightly}, version("6.2.0-daily.183", false), platform, "x86_64").isEmpty());
+
+        // A release with yoloMoonlight names must not be satisfied by a stray upstream-named installer.
+        auto mixed = release("v6.2.0-daily.184", "yoloMoonlightPortable-x64-6.2.0-daily.184.zip", true);
+        auto mixedAssets = mixed["assets"].toArray();
+        for (const QString name : {"MoonlightSetup-6.2.0-daily.184.exe", "nightly-metadata.json", "SHA256SUMS"})
+            mixedAssets.append(QJsonObject{{"name", name}, {"state", "uploaded"}, {"size", 100}});
+        mixed["assets"] = mixedAssets;
+        embedIdentity(mixed);
+        QVERIFY(AutoUpdateChecker::findUpdate({mixed}, version("6.2.0-daily.183"), "windows", "x86_64").isEmpty());
+    }
     void apiIdentityFailsClosedWithoutAssetRequests() {
         auto nightly = release("v6.2.0-daily.183", "MoonlightPortable-x64-6.2.0-daily.183.zip", true);
         auto assets = nightly["assets"].toArray();

@@ -125,12 +125,12 @@ def moonlight_notes(repo, tag, version, previous, commits, compare, ancestor):
               'Download either Linux x86_64 package below. For Flatpak, install Flatpak through your distribution\'s software manager first, then run:',
               '', '```sh',
               'flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo',
-              f'flatpak install --user --reinstall ./Moonlight-{version}-x86_64.flatpak',
+              f'flatpak install --user --reinstall ./yoloMoonlight-{version}-x86_64.flatpak',
               'flatpak run --user com.moonlight_stream.Moonlight//master', '```', '',
               'This nightly uses the `master` branch; the regular Flathub package uses `stable`. To update a Flatpak nightly, repeat the install command with the newer downloaded bundle. On Steam Deck, install in Desktop Mode and add this nightly branch to Steam.',
               '', 'For AppImage:', '', '```sh',
-              f'chmod +x ./Moonlight-{version}-x86_64.AppImage',
-              f'./Moonlight-{version}-x86_64.AppImage', '```', '',
+              f'chmod +x ./yoloMoonlight-{version}-x86_64.AppImage',
+              f'./yoloMoonlight-{version}-x86_64.AppImage', '```', '',
               'If your distribution lacks FUSE support, launch the AppImage with `--appimage-extract-and-run`.',
               '', '<details>', '<summary>Commit log</summary>', '']
     if previous:
