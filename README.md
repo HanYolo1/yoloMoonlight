@@ -10,6 +10,18 @@ You can follow development on our [Discord server](https://moonlight-stream.org/
  [![Downloads](https://img.shields.io/github/downloads/moonlight-stream/moonlight-qt/total)](https://github.com/moonlight-stream/moonlight-qt/releases)
  [![Translation Status](https://hosted.weblate.org/widgets/moonlight/-/moonlight-qt/svg-badge.svg)](https://hosted.weblate.org/projects/moonlight/moonlight-qt/)
 
+## Download yoloMoonlight
+
+**[Download the latest yoloMoonlight prerelease](https://github.com/HanYolo1/yoloMoonlight/releases)**
+
+Open the newest `v6.2.0-daily.N` release at the top of that page and expand **Assets**:
+- **Windows installer:** `MoonlightSetup-<version>.exe`
+- Windows portable: `MoonlightPortable-x64-<version>.zip`
+- macOS: `Moonlight-<version>.dmg`
+- Linux: `Moonlight-<version>-x86_64.AppImage` or `.flatpak`
+
+yoloMoonlight builds are published as prereleases, so GitHub doesn't show them as "Latest" on the repository's front page. Use the link above instead. The upstream download links further down are for the official Moonlight builds, not this fork.
+
 ## Features
  - Hardware accelerated video decoding on Windows, Mac, and Linux
  - H.264, HEVC, and AV1 codec support (AV1 requires Sunshine and a supported host GPU)
