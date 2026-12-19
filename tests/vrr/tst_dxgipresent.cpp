@@ -259,12 +259,21 @@ int main()
             [] { return 29ULL; },
             [&](unsigned timeoutMs) { now += timeoutMs * 1000; return true; });
         check(result.stopReason == D3D11FenceWait::StopReason::Deadline &&
+              D3D11FenceWait::timedOutAtDeadline(result) &&
               !D3D11FenceWait::timedOutWhileProgressing(result),
-              "a fence with no progress for the whole deadline must still read as a stall");
+              "a fence with no progress for the whole deadline is a deadline timeout without progress");
     }
-    check(!D3D11FenceWait::timedOutWhileProgressing(D3D11FenceWait::wait(7, [] { return 0ULL; },
-              [] { return 6ULL; }, [](unsigned) { return true; })),
-          "an iteration guard must not be mistaken for decoder progress");
+    {
+        const auto guard = D3D11FenceWait::wait(7, [] { return 0ULL; },
+            [] { return 6ULL; }, [](unsigned) { return true; });
+        check(!D3D11FenceWait::timedOutAtDeadline(guard) &&
+              !D3D11FenceWait::timedOutWhileProgressing(guard),
+              "an iteration guard must not be mistaken for a late decode");
+        const auto failed = D3D11FenceWait::wait(7, [] { return 0ULL; },
+            [] { return 6ULL; }, [](unsigned) { return false; });
+        check(!D3D11FenceWait::timedOutAtDeadline(failed),
+              "a failed native wait must still reset the renderer");
+    }
     check(D3D11FenceWait::wait(7, [] { return 0ULL; }, [] { return 6ULL; },
           [](unsigned) { return false; }).status == D3D11FenceWait::Status::WaitFailed,
           "native wait failures must propagate");

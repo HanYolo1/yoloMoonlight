@@ -34,14 +34,20 @@ struct Result {
     uint64_t initialValue;
 };
 
-// The full budget elapsed, but the fence advanced during the wait: the GPU is
+// The full 50 ms budget elapsed on a real clock. Unlike a failed native wait,
+// device removal or the iteration guard, this alone does not show the device
+// is broken: an iGPU can hold one frame that long while the 3D queue is busy.
+inline bool timedOutAtDeadline(const Result& result)
+{
+    return result.status == Status::Timeout && result.stopReason == StopReason::Deadline;
+}
+
+// A deadline timeout where the fence still advanced during the wait: the GPU is
 // working through a backlog (a cold decoder at stream start, for example)
-// rather than hung. Only a wait without progress points at a stuck device.
+// rather than hung.
 inline bool timedOutWhileProgressing(const Result& result)
 {
-    return result.status == Status::Timeout &&
-           result.stopReason == StopReason::Deadline &&
-           result.completedValue > result.initialValue;
+    return timedOutAtDeadline(result) && result.completedValue > result.initialValue;
 }
 
 template<class Clock, class Poll, class Wait>

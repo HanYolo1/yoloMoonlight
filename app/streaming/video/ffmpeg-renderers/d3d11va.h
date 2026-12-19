@@ -280,10 +280,12 @@ private:
     void startDecodeCompletionWatch();
     void stopDecodeCompletionWatch();
     D3D11DecodeCompletion::Log m_DecodeCompletionLog;
-    // Decode-ready waits that timed out while the decoder was still advancing.
+    // Decode-ready waits that ran past the 50 ms deadline.
     unsigned m_SlowDecodeReadyWaits = 0;
     unsigned m_ConsecutiveSlowDecodeReadyWaits = 0;
+    unsigned m_ConsecutiveStalledDecodeReadyWaits = 0;
     static constexpr unsigned kMaxConsecutiveSlowDecodeReadyWaits = 120;
+    static constexpr unsigned kMaxConsecutiveStalledDecodeReadyWaits = 10;
     std::thread m_DecodeCompletionThread;
     HANDLE m_DecodeCompletionEvent = nullptr;
     HANDLE m_DecodeCompletionStopEvent = nullptr;
