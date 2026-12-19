@@ -1373,6 +1373,7 @@ VrrDecodeReadiness D3D11VARenderer::observeDecodeReadiness(AVFrame* frame, uint6
         return {0, false, true};
     }
     if (completed >= decodeBoundary) {
+        m_ConsecutiveSlowDecodeReadyWaits = 0;
         // Already finished: only the watcher knows when.
         return {0, true, true, D3D11DecodeCompletion::resolve(
             m_DecodeCompletionLog.completedUs(decodeBoundary), false, LiGetMicroseconds())};
@@ -1406,6 +1407,31 @@ VrrDecodeReadiness D3D11VARenderer::observeDecodeReadiness(AVFrame* frame, uint6
             lastEventResult = WaitForSingleObject(m_VrrDecodeReadyEvent, timeoutMs);
             return lastEventResult == WAIT_OBJECT_0 || lastEventResult == WAIT_TIMEOUT;
         });
+    if (result.status == D3D11FenceWait::Status::Complete) {
+        m_ConsecutiveSlowDecodeReadyWaits = 0;
+    }
+    // A decoder that misses the 50 ms budget on 120 frames in a row (six
+    // seconds or more) is not catching up; fall through to the reset below.
+    if (D3D11FenceWait::timedOutWhileProgressing(result) &&
+            ++m_ConsecutiveSlowDecodeReadyWaits <= kMaxConsecutiveSlowDecodeReadyWaits) {
+        // The decoder is behind, not hung: its fence advanced during the wait.
+        // Resetting here throws away the decoder, requests an IDR frame and
+        // starts the same backlog again, which looped for half a minute on an
+        // AMD iGPU decoding 4K AV1 at stream start. renderVideo() still queues
+        // the GPU-side Wait for this boundary, so skip only the timing
+        // observation for this frame and keep the renderer.
+        if (m_SlowDecodeReadyWaits++ % 120 == 0) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "D3D11 VRR decode-ready wait exceeded %llu us while decode advanced %llu -> %llu of %llu; keeping renderer (%u slow waits)",
+                static_cast<unsigned long long>(result.elapsedUs),
+                static_cast<unsigned long long>(result.initialValue),
+                static_cast<unsigned long long>(result.completedValue),
+                static_cast<unsigned long long>(decodeBoundary),
+                m_SlowDecodeReadyWaits);
+        }
+        return {0, false, true}; // Never advertise readiness it did not see.
+    }
+    m_ConsecutiveSlowDecodeReadyWaits = 0;
     if (result.status != D3D11FenceWait::Status::Complete) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
             "D3D11 VRR decode-ready fence wait failed (target=%llu completed=%llu device=%x)",

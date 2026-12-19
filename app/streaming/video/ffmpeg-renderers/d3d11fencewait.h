@@ -29,20 +29,39 @@ struct Result {
     StopReason stopReason;
     uint64_t elapsedUs;
     unsigned waitCalls;
+    // The fence value at the first poll, so a caller can tell a slow but
+    // advancing GPU queue from one that made no progress at all.
+    uint64_t initialValue;
 };
+
+// The full budget elapsed, but the fence advanced during the wait: the GPU is
+// working through a backlog (a cold decoder at stream start, for example)
+// rather than hung. Only a wait without progress points at a stuck device.
+inline bool timedOutWhileProgressing(const Result& result)
+{
+    return result.status == Status::Timeout &&
+           result.stopReason == StopReason::Deadline &&
+           result.completedValue > result.initialValue;
+}
 
 template<class Clock, class Poll, class Wait>
 Result wait(uint64_t target, Clock&& clock, Poll&& poll, Wait&& waitEvent)
 {
     const auto start = clock();
     uint64_t completed = 0;
+    uint64_t initial = 0;
+    bool polled = false;
     const auto finish = [&](Status status, StopReason reason, unsigned calls, uint64_t now) {
-        return Result{status, completed, reason, now >= start ? now - start : 0, calls};
+        return Result{status, completed, reason, now >= start ? now - start : 0, calls, initial};
     };
     // The iteration bound also handles a stalled clock or stale signalled
     // event. Normally each unsuccessful event wait blocks for one millisecond.
     for (unsigned attempts = 0; attempts <= 100; ++attempts) {
         completed = poll();
+        if (!polled) {
+            initial = completed;
+            polled = true;
+        }
         if (completed == (std::numeric_limits<uint64_t>::max)())
             return finish(Status::DeviceRemoved, StopReason::DeviceRemoved, attempts, clock());
         if (completed >= target)

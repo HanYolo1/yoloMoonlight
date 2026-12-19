@@ -241,6 +241,30 @@ int main()
         check(result.status == D3D11FenceWait::Status::Complete && now == 3000 && calls == 4,
               "a stale signalled event must not release a still-incomplete frame");
     }
+    {
+        // A decoder working through a backlog advances the fence but misses
+        // the target: that is slow, not hung, and must not reset the renderer.
+        uint64_t now = 0;
+        const auto result = D3D11FenceWait::wait(33, [&] { return now; },
+            [&] { return 26ULL + now / 15000; },
+            [&](unsigned timeoutMs) { now += timeoutMs * 1000; return true; });
+        check(result.status == D3D11FenceWait::Status::Timeout &&
+              result.initialValue == 26 && result.completedValue == 29 &&
+              D3D11FenceWait::timedOutWhileProgressing(result),
+              "a fence that advanced during the deadline must read as a slow decode");
+    }
+    {
+        uint64_t now = 0;
+        const auto result = D3D11FenceWait::wait(33, [&] { return now; },
+            [] { return 29ULL; },
+            [&](unsigned timeoutMs) { now += timeoutMs * 1000; return true; });
+        check(result.stopReason == D3D11FenceWait::StopReason::Deadline &&
+              !D3D11FenceWait::timedOutWhileProgressing(result),
+              "a fence with no progress for the whole deadline must still read as a stall");
+    }
+    check(!D3D11FenceWait::timedOutWhileProgressing(D3D11FenceWait::wait(7, [] { return 0ULL; },
+              [] { return 6ULL; }, [](unsigned) { return true; })),
+          "an iteration guard must not be mistaken for decoder progress");
     check(D3D11FenceWait::wait(7, [] { return 0ULL; }, [] { return 6ULL; },
           [](unsigned) { return false; }).status == D3D11FenceWait::Status::WaitFailed,
           "native wait failures must propagate");

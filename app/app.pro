@@ -183,6 +183,7 @@ macx {
 
 SOURCES += \
     backend/nvaddress.cpp \
+    singleinstance.cpp \
     backend/nvapp.cpp \
     cli/pair.cpp \
     main.cpp \
@@ -240,6 +241,7 @@ SOURCES += \
     wm.cpp
 
 HEADERS += \
+    singleinstance.h \
     streaming/video/videothreadpriority.h \
     streaming/video/timinggraph.h \
     streaming/input/dualsensehid.h \
