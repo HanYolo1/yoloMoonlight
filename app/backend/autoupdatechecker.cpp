@@ -276,14 +276,26 @@ QJsonObject AutoUpdateChecker::findUpdate(const QJsonArray& releases, const QVec
             continue;
         }
 
+        // yoloMoonlight releases name their packages "yoloMoonlight..." while
+        // older releases kept the upstream "Moonlight..." names; accept both.
+        bool yoloNames = false;
+        for (const auto& entry : release.value("assets").toArray()) {
+            if (entry.toObject().value("name").toString().startsWith(QStringLiteral("yoloMoonlight"))) {
+                yoloNames = true;
+                break;
+            }
+        }
+        const QString assetPrefix = yoloNames ? QStringLiteral("yolo") : QString();
+        assetName.prepend(assetPrefix);
+
         if (tag.contains("-daily.")) {
             // Nightlies become visible only after all required package assets
             // have finished uploading; metadata is checked before announcing.
             QStringList required{"SHA256SUMS"};
             if (apiNightlyMetadata(release).isEmpty()) continue;
             if (platform == "windows") {
-                required.append(QStringLiteral("MoonlightSetup-%1.exe").arg(versionString));
-                required.append(QStringLiteral("MoonlightPortable-x64-%1.zip").arg(versionString));
+                required.append(assetPrefix + QStringLiteral("MoonlightSetup-%1.exe").arg(versionString));
+                required.append(assetPrefix + QStringLiteral("MoonlightPortable-x64-%1.zip").arg(versionString));
             }
             for (const auto& entry : release.value("assets").toArray()) {
                 const auto asset = entry.toObject();
