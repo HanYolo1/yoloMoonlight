@@ -39,6 +39,9 @@ class PublicContractTest(unittest.TestCase):
                 n.generate(repo, tag, version, source, root, notes)
             metadata = json.loads((root / 'nightly-metadata.json').read_text())
             line = notes.read_text().strip().splitlines()[0]
+            if not host:
+                self.assertIn('Windows packages only', notes.read_text())
+                self.assertNotIn('### Linux installation', notes.read_text())
             self.assertEqual(json.loads(line.removeprefix('<!-- nightly-identity: ').removesuffix(' -->')), metadata)
             self.assertEqual(metadata['source_commit'], source)
             self.assertIn('nightly-metadata.json', (root / 'SHA256SUMS').read_text())
