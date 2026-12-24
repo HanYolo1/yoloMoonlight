@@ -145,6 +145,7 @@ private:
     void bindColorConversion(bool frameChanged, AVFrame* frame);
     void bindVideoVertexBuffer(bool frameChanged, AVFrame* frame);
     bool renderVideo(AVFrame* frame, uint64_t decodeBoundary = 0);
+    bool isStaleDecoderFrame(const AVFrame* frame);
     bool renderPyroWaveVideo(AVFrame* frame, PyroWaveFrameRef* ref);
     void bindPyroWaveRenderState(AVFrame* frame);
     VrrDecodeReadiness waitForPyroWaveDecode(const PyroWaveFrameRef* ref);
@@ -207,6 +208,10 @@ private:
     uint64_t m_VrrRenderAdapterLuid;
     Microsoft::WRL::ComPtr<ID3D11Device5> m_RenderDevice, m_DecodeDevice;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext4> m_RenderDeviceContext, m_DecodeDeviceContext;
+    // The decoder texture pool that the current rendering resources were
+    // built for. Frames from an older pool are skipped (see isStaleDecoderFrame()).
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_DecodeTextureArray;
+    UINT m_DecodeTextureArraySize = 0;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_RenderSharedTextureArray;
     Microsoft::WRL::ComPtr<IDXGISwapChain4> m_SwapChain;
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_RenderTargetView;

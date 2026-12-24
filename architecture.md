@@ -1436,6 +1436,15 @@ FFmpeg's lock; `renderVideo()` and `captureDecodeBoundary()` take it only
 around decode-context `Signal`/`Wait`/`Flush`. Lock order is presentation, then
 context.
 
+`get_format()` can rebuild the decoder texture pool mid-stream (for example
+after a resolution or bit-depth change). `setupFrameRenderingResources()` does
+that under the presentation lock and records the pool it built for. Both the
+legacy and VRR paths drop a D3D11 frame from a superseded pool under that lock
+without treating it as a device failure. The pixel shaders clamp luma and chroma
+texcoords to the last valid texel center of a padded pool surface, and keep the
+texcoord constants at 32-bit precision so sub-texel offsets survive above 2048
+pixels on GPUs with native 16-bit shader math.
+
 Preparation binds and clears the backbuffer, renders video and overlays, and sets
 colorspace/HDR state. On the swap chain path, an HDR10 (PQ) frame's mastering-display
 and content-light side data is passed to `SetHDRMetaData` when it changes, and
