@@ -16,14 +16,15 @@ cbuffer CSC_CONST_BUF : register(b0)
 {
     min16float3x3 cscMatrix;
     min16float3 offsets;
-    min16float2 chromaOffset;
-    min16float2 chromaTexMax;
+    float2 chromaOffset;
+    float2 lumaTexMax;
+    float2 chromaTexMax;
 };
 
 min16float4 main(ShaderInput input) : SV_TARGET
 {
-    float2 chromaTex = min(input.tex + chromaOffset, chromaTexMax.rg);
-    min16float3 yuv = min16float3(luminancePlane.Sample(theSampler, input.tex),
+    float2 chromaTex = min(input.tex + chromaOffset, chromaTexMax);
+    min16float3 yuv = min16float3(luminancePlane.Sample(theSampler, min(input.tex, lumaTexMax)),
                                   cbPlane.Sample(theSampler, chromaTex),
                                   crPlane.Sample(theSampler, chromaTex));
 

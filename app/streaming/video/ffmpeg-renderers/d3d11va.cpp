@@ -50,8 +50,14 @@ typedef struct _CSC_CONST_BUF
     // Chroma offset values
     float chromaOffset[2];
 
-    // Max UV coordinates to avoid sampling alignment padding
-    float chromaUVMax[2];
+    // Max luma texcoords to avoid sampling alignment padding
+    float lumaTexMax[2];
+
+    // Max chroma texcoords to avoid sampling alignment padding
+    float chromaTexMax[2];
+
+    // Padding floats to end at a 16-byte boundary
+    float padding2[2];
 } CSC_CONST_BUF, *PCSC_CONST_BUF;
 static_assert(sizeof(CSC_CONST_BUF) % 16 == 0, "Constant buffer sizes must be a multiple of 16");
 
@@ -1289,11 +1295,25 @@ void D3D11VARenderer::bindColorConversion(bool frameChanged, AVFrame* frame)
     constBuf.chromaOffset[0] = chromaOffset[0] / textureWidth;
     constBuf.chromaOffset[1] = chromaOffset[1] / textureHeight;
 
-    // Limit chroma texcoords to avoid sampling from alignment texels
-    constBuf.chromaUVMax[0] = frame->width != textureWidth ?
-                                  ((float)(frame->width - 1) / textureWidth) : 1.0f;
-    constBuf.chromaUVMax[1] = frame->height != textureHeight ?
-                                  ((float)(frame->height - 1) / textureHeight) : 1.0f;
+    const AVPixFmtDescriptor* formatDesc = av_pix_fmt_desc_get(getFrameSwPixelFormat(frame));
+    SDL_assert(formatDesc);
+
+    // Clamp texture coordinates to the last valid texel center when padded
+    // so linear filtering and chroma cositing offsets don't sample alignment padding
+    constBuf.lumaTexMax[0] = frame->width < textureWidth ?
+                                 ((float)frame->width - 0.5f) / textureWidth : 1.0f;
+    constBuf.lumaTexMax[1] = frame->height < textureHeight ?
+                                 ((float)frame->height - 0.5f) / textureHeight : 1.0f;
+
+    int chromaFrameWidth = formatDesc ? AV_CEIL_RSHIFT(frame->width, formatDesc->log2_chroma_w) : frame->width;
+    int chromaFrameHeight = formatDesc ? AV_CEIL_RSHIFT(frame->height, formatDesc->log2_chroma_h) : frame->height;
+    int chromaTexWidth = formatDesc ? AV_CEIL_RSHIFT(textureWidth, formatDesc->log2_chroma_w) : textureWidth;
+    int chromaTexHeight = formatDesc ? AV_CEIL_RSHIFT(textureHeight, formatDesc->log2_chroma_h) : textureHeight;
+
+    constBuf.chromaTexMax[0] = chromaFrameWidth < chromaTexWidth ?
+                                   ((float)chromaFrameWidth - 0.5f) / chromaTexWidth : 1.0f;
+    constBuf.chromaTexMax[1] = chromaFrameHeight < chromaTexHeight ?
+                                   ((float)chromaFrameHeight - 0.5f) / chromaTexHeight : 1.0f;
 
     D3D11_SUBRESOURCE_DATA constData = {};
     constData.pSysMem = &constBuf;
