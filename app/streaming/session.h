@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QPointer>
 #include <QSemaphore>
+#include <QThread>
 #include <QQuickWindow>
 
 #include <atomic>
@@ -122,6 +124,9 @@ public:
     Q_INVOKABLE bool initialize(QQuickWindow* qtWindow);
     Q_INVOKABLE void start();
     Q_INVOKABLE void interrupt();
+    // Abandon a launch from the UI before streaming begins. The session still
+    // finishes through start() and emits sessionFinished()/readyForDeletion().
+    Q_INVOKABLE void cancelStart();
     Q_PROPERTY(QStringList launchWarnings MEMBER m_LaunchWarnings NOTIFY launchWarningsChanged);
 
     static
@@ -345,6 +350,8 @@ private:
     bool m_ShouldExit;
 
     bool m_AsyncConnectionSuccess;
+    std::atomic_bool m_StartCancelled {false};
+    QPointer<QThread> m_ConnectionStartThread;
     int m_PortTestResults;
 
     int m_ActiveVideoFormat;

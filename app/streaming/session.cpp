@@ -104,11 +104,21 @@ void Session::clStageStarting(int stage)
     // We know this is called on the same thread as LiStartConnection()
     // which happens to be the main thread, so it's cool to interact
     // with the GUI in these callbacks.
+    if (s_ActiveSession->m_StartCancelled) {
+        // LiStartConnection() clears any interrupt requested before it began.
+        LiInterruptConnection();
+        return;
+    }
     emit s_ActiveSession->stageStarting(QString::fromLocal8Bit(LiGetStageName(stage)));
 }
 
 void Session::clStageFailed(int stage, int errorCode)
 {
+    if (s_ActiveSession->m_StartCancelled) {
+        // The user asked for this, so it needs neither a port test nor an error.
+        return;
+    }
+
     if (stage == STAGE_RTSP_HANDSHAKE && errorCode == 503) {
         // The RTSP server answered, so a client-side port test cannot explain this refusal.
         emit s_ActiveSession->displayLaunchError(
@@ -2068,6 +2078,10 @@ public:
 bool Session::startConnectionAsync()
 {
     m_HostLaunchWarning.clear();
+    if (m_StartCancelled) {
+        return false;
+    }
+
     // The UI should have ensured the old game was already quit
     // if we decide to stream a different game.
     Q_ASSERT(m_Computer->currentGameId == 0 ||
@@ -2113,10 +2127,18 @@ bool Session::startConnectionAsync()
                       rtspSessionUrl,
                       launchWarning);
     } catch (const GfeHttpResponseException& e) {
-        emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
+        if (!m_StartCancelled) {
+            emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
+        }
         return false;
     } catch (const QtNetworkReplyException& e) {
-        emit displayLaunchError(e.toQString());
+        if (!m_StartCancelled) {
+            emit displayLaunchError(e.toQString());
+        }
+        return false;
+    }
+
+    if (m_StartCancelled) {
         return false;
     }
 
@@ -2257,6 +2279,13 @@ bool Session::startConnectionAsync()
         return false;
     }
 
+    if (m_StartCancelled) {
+        // The connection finished before it noticed the interrupt. exec() tears
+        // it down without showing a streaming window.
+        LiInterruptConnection();
+        return false;
+    }
+
     m_HostLaunchWarning = LaunchWarning::text(launchWarning);
     emit connectionStarted();
     return true;
@@ -2355,7 +2384,25 @@ void Session::start()
     auto thread = new AsyncConnectionStartThread(this);
     QObject::connect(thread, &QThread::finished, this, &Session::exec);
     QObject::connect(thread, &QThread::finished, thread, &QThread::deleteLater);
+    m_ConnectionStartThread = thread;
     thread->start();
+}
+
+void Session::cancelStart()
+{
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Stream launch cancelled by user");
+    m_StartCancelled = true;
+
+    // Stop the launch request if we're still waiting for the host to answer it.
+    // It runs in a nested event loop on this thread, which quit() ends early.
+    if (m_ConnectionStartThread) {
+        m_ConnectionStartThread->quit();
+    }
+
+    // Stop the connection stages. Unlike interrupt(), don't queue SDL_QUIT: no
+    // SDL loop is running to consume it, so GUI gamepad navigation would treat
+    // it as a request to close Moonlight.
+    LiInterruptConnection();
 }
 
 void Session::interrupt()
@@ -2372,8 +2419,8 @@ void Session::interrupt()
 
 void Session::exec()
 {
-    // If the connection failed, clean up and abort the connection.
-    if (!m_AsyncConnectionSuccess) {
+    // If the connection failed or was cancelled, clean up and abort the connection.
+    if (!m_AsyncConnectionSuccess || m_StartCancelled) {
         if (m_Window) {
             SDL_DestroyWindow(m_Window);
             m_Window = nullptr;

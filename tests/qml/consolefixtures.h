@@ -25,7 +25,10 @@ public:
         QTimer::singleShot(75, this, [this]() { emit steamPerformanceOverlayChecked(true); });
         return true;
     }
-    Q_INVOKABLE void start() { started = true; }
+    Q_INVOKABLE void start() { started = true; startedAfterCancel = cancelRequests > 0; }
+    Q_INVOKABLE void cancelStart() { ++cancelRequests; }
+    int cancelRequests = 0;
+    bool startedAfterCancel = false;
 signals:
     void stageStarting(const QString& stage);
     void stageFailed(const QString& stage, int errorCode, const QString& failingPorts);

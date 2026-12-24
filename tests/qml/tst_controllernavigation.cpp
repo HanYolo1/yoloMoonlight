@@ -533,6 +533,119 @@ private slots:
         prefs->uiDisplayMode = StreamingPreferences::UI_WINDOWED;
     }
 
+    void cancelLaunch_data() {
+        QTest::addColumn<bool>("fullscreen");
+        QTest::addColumn<bool>("useButton");
+        QTest::addColumn<bool>("whileWarning");
+        QTest::newRow("escape-connecting") << false << false << false;
+        QTest::newRow("button-connecting") << false << true << false;
+        QTest::newRow("escape-fullscreen") << true << false << false;
+        QTest::newRow("button-fullscreen") << true << true << false;
+        QTest::newRow("escape-before-start") << false << false << true;
+    }
+
+    void cancelLaunch() {
+        QFETCH(bool, fullscreen);
+        QFETCH(bool, useButton);
+        QFETCH(bool, whileWarning);
+        prefs->uiDisplayMode = fullscreen ? StreamingPreferences::UI_FULLSCREEN : StreamingPreferences::UI_WINDOWED;
+        prefs->uiControllerFullscreen = false;
+        prefs->uiLastHostUuid.clear();
+        prefs->rememberUiSelection("host-one", 1);
+
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral(CONSOLE_MOCKS_PATH));
+        engine.rootContext()->setContextProperty("initialView", QString("qrc:/gui/PcView.qml"));
+        engine.rootContext()->setContextProperty("runConfigChecks", false);
+        engine.load(QUrl("qrc:/gui/main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* root = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(root);
+        root->resize(1280, 800);
+        root->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), root);
+        navigation->notifyWindowFocus(true);
+        QVERIFY(QMetaObject::invokeMethod(navigation.get(), "onPollingTimerFired"));
+        const auto press = [&](Uint8 code) {
+            button(SDL_CONTROLLERBUTTONDOWN, code);
+            button(SDL_CONTROLLERBUTTONUP, code);
+        };
+        auto* add = root->findChild<QQuickItem*>("addPcTile");
+        QVERIFY(add);
+        add->forceActiveFocus();
+        press(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+        press(SDL_CONTROLLER_BUTTON_A);
+        auto* shelf = root->findChild<QQuickItem*>("gameShelf");
+        QTRY_VERIFY(shelf && shelf->isVisible());
+        auto* page = shelf->parentItem();
+        while (page && !page->property("appModel").isValid()) page = page->parentItem();
+        QVERIFY(page);
+        auto* model = qobject_cast<ConsoleAppModel*>(page->property("appModel").value<QObject*>());
+        QVERIFY(model);
+        auto* session = new ConsoleSession(model);
+        if (whileWarning) session->launchWarnings = {QStringLiteral("Software decoding may reduce performance.")};
+        model->launchSession = session;
+        shelf->forceActiveFocus();
+        shelf->setProperty("currentIndex", model->indexOfApp(1));
+        QTRY_COMPARE(page->property("selectedApp").toMap().value("appid").toInt(), 1);
+        press(SDL_CONTROLLER_BUTTON_A);
+
+        auto* cancel = [&]() -> QQuickItem* {
+            for (int i = 0; i < 100; ++i) {
+                auto* item = visualItem(root->contentItem(), "launchCancelButton");
+                if (item && item->isVisible()) return item;
+                QTest::qWait(20);
+            }
+            return nullptr;
+        }();
+        QVERIFY(cancel);
+        if (whileWarning) QVERIFY(!session->started);
+        else QTRY_VERIFY(session->started);
+        auto* action = visualItem(root->contentItem(), "gameActionView");
+        QVERIFY(action);
+        QVERIFY(action->mapToScene({0, action->height()}).y() <= cancel->mapToScene({}).y());
+        // Enter launched the game; a repeat must not also cancel it.
+        QTest::keyClick(root, Qt::Key_Return);
+        QTest::keyClick(root, Qt::Key_Space);
+        QCOMPARE(session->cancelRequests, 0);
+
+        const QString capture = qEnvironmentVariable("MOONLIGHT_LAUNCH_CAPTURE_DIR");
+        if (!capture.isEmpty()) {
+            QTest::qWait(300);
+            QVERIFY(root->grabWindow().save(capture + "/moonlight-cancel-" + QTest::currentDataTag() + ".png"));
+        }
+        if (useButton) {
+            QTest::mouseClick(root, Qt::LeftButton, {},
+                              cancel->mapToScene({cancel->width() / 2, cancel->height() / 2}).toPoint());
+        } else {
+            QTest::keyClick(root, Qt::Key_Escape);
+        }
+        QCOMPARE(session->cancelRequests, 1);
+        // Even a launch that had not begun finishes through the session.
+        QVERIFY(session->started);
+        QCOMPARE(session->startedAfterCancel, whileWarning);
+        QVERIFY(!cancel->isEnabled());
+        QCOMPARE(action->property("status").toString(), QStringLiteral("Cancelling…"));
+
+        // The page stays until the session finishes, whatever arrives meanwhile.
+        QTest::keyClick(root, Qt::Key_Escape);
+        emit session->stageStarting("RTSP handshake");
+        emit session->steamPerformanceOverlayChecked(true);
+        emit session->connectionStarted();
+        QCoreApplication::processEvents();
+        QCOMPARE(session->cancelRequests, 1);
+        QVERIFY(root->isVisible());
+        QVERIFY(action->isVisible());
+        QCOMPARE(action->property("status").toString(), QStringLiteral("Cancelling…"));
+
+        emit session->sessionFinished(0);
+        emit session->readyForDeletion();
+        QTRY_VERIFY(shelf->isVisible() && shelf->hasActiveFocus());
+        auto* error = root->findChild<QObject*>("streamError");
+        QVERIFY(!error || !error->property("visible").toBool());
+        prefs->uiDisplayMode = StreamingPreferences::UI_WINDOWED;
+    }
+
     void quitGameNavigation_data() {
         QTest::addColumn<bool>("fullscreen");
         QTest::addColumn<bool>("mouse");
