@@ -534,7 +534,10 @@ If `avcodec_send_packet()` fails, the decoder flushes the FFmpeg context, drops
 all in-flight metadata queues (`m_FramesIn = m_FramesOut`), and returns
 `DR_NEED_IDR`. Without the flush, a rejected packet can stay inside the codec and
 make the requested IDR fail with `EAGAIN` as well. Repeated failures still reach
-the synthetic `SDL_RENDER_DEVICE_RESET` threshold.
+the synthetic `SDL_RENDER_DEVICE_RESET` threshold. When that flush happens while
+the decoder thread is draining output, the `EAGAIN` receive loop exits once no
+frames are outstanding, so the thread goes back to blocking on new input instead
+of polling every 2 ms.
 
 Some hardware decoders leave color metadata unset. Before a decoded frame is
 handed on, unspecified range, colorspace, primaries and transfer are filled from
