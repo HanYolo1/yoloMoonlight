@@ -20,13 +20,14 @@ Item {
     property bool quitAfter : false
     property bool quitting: false
     Keys.onPressed: function(event) {
-        if (dockVrrPending && (event.key === Qt.Key_Escape || event.key === Qt.Key_Back)) {
-            cancelDockPreflight()
-            event.accepted = true
-        } else {
-            event.accepted = quitting
-        }
+        if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) cancelLaunch()
+        // The session owns this page until it finishes, so keys must not reach
+        // the navigation handlers that would replace it. Tab still moves focus.
+        event.accepted = event.key !== Qt.Key_Tab && event.key !== Qt.Key_Backtab
     }
+    property bool cancelling: false
+    property bool sessionInitialized: false
+    property bool sessionStarted: false
     property bool launchUiVisible: true
     property bool spinnerReady: false
     property bool dockVrrPending: false
@@ -42,8 +43,41 @@ Item {
         sessionReadyForDeletion()
     }
 
+    function cancelLaunch() {
+        if (dockVrrPending) {
+            cancelDockPreflight()
+            return
+        }
+        if (cancelling || quitting || !launchUiVisible || !session) return
+
+        // Disabling a focused Cancel button would hand keys to the StackView.
+        forceActiveFocus()
+        cancelling = true
+        startSessionTimer.stop()
+        launchWarningText = ""
+        stageText = qsTr("Cancelling…")
+
+        if (!sessionInitialized) {
+            streamLoader.active = false
+            sessionFinished(0)
+            sessionReadyForDeletion()
+            return
+        }
+
+        // The session cleans up on its normal path and then emits
+        // sessionFinished, so start it even if we were still showing a warning.
+        session.cancelStart()
+        startSession()
+    }
+
+    function startSession() {
+        if (sessionStarted) return
+        sessionStarted = true
+        session.start()
+    }
+
     function finishLaunchPreflight(overlayOff) {
-        if (!launchUiVisible || quitting || stackView.currentItem !== segue) return
+        if (!launchUiVisible || quitting || cancelling || stackView.currentItem !== segue) return
         if (overlayOff) {
             const warning = qsTr("Steam Performance Overlay is off. VRR may not work because of Gamescope bugs. Set the overlay to level 1 or higher.")
             console.warn(warning)
@@ -65,6 +99,8 @@ Item {
 
     function stageStarting(stage)
     {
+        if (cancelling) return
+
         // Update the spinner text
         stageText = qsTr("Starting %1...").arg(stage)
     }
@@ -81,6 +117,8 @@ Item {
 
     function connectionStarted()
     {
+        if (cancelling) return
+
         startSessionTimer.stop()
         launchWarningText = ""
 
@@ -121,7 +159,7 @@ Item {
         SdlGamepadKeyNavigation.enable()
 
         // Pop the StreamSegue off the stack if this is a GUI-based app launch
-        if (!quitAfter) {
+        if (!quitAfter && stackView.currentItem === segue) {
             stackView.pop()
         }
 
@@ -227,7 +265,7 @@ Item {
             gc()
 
             // Run the streaming session to completion
-            session.start()
+            startSession()
         }
     }
 
@@ -253,6 +291,7 @@ Item {
                 sessionReadyForDeletion();
                 return;
             }
+            segue.sessionInitialized = true
 
             const warnings = session.launchWarnings
             for (var i = 0; i < warnings.length; i++) {
@@ -275,6 +314,7 @@ Item {
 
     GameActionView {
         anchors.fill: parent
+        anchors.bottomMargin: segue.quitting ? 0 : cancelButton.height + cancelButton.anchors.bottomMargin
         visible: segue.launchUiVisible
         appName: segue.appName
         warningText: segue.warningText
@@ -282,18 +322,22 @@ Item {
         status: segue.stageText || (segue.isResume ? qsTr("Resuming…") : qsTr("Starting…"))
         compactStatus: segue.stageText || (segue.isResume ? qsTr("Resuming %1...").arg(segue.appName) :
                                                            qsTr("Starting %1...").arg(segue.appName))
-        disconnectHint: segue.quitting ? "" : segue.disconnectHint
+        disconnectHint: segue.quitting || segue.cancelling ? "" : segue.disconnectHint
         showSpinner: segue.spinnerReady
     }
 
-    Button {
-        id: dockCancelButton
+    ConsoleButton {
+        id: cancelButton
+        objectName: "launchCancelButton"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Style.px(36, window)
-        visible: segue.dockVrrPending && segue.spinnerReady
-        onVisibleChanged: if (visible) forceActiveFocus()
+        visible: segue.launchUiVisible && segue.spinnerReady && !segue.quitting
+        enabled: !segue.cancelling
+        // Only the dock check still has GUI gamepad input. Later, leave focus
+        // alone so a repeated Enter from the library can't cancel the launch.
+        onVisibleChanged: if (visible && segue.dockVrrPending) forceActiveFocus()
         text: qsTr("Cancel")
-        onClicked: segue.cancelDockPreflight()
+        onClicked: segue.cancelLaunch()
     }
 }
