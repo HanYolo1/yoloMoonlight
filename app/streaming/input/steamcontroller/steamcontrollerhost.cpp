@@ -18,7 +18,7 @@ struct Entry {
     uint8_t number = 0;
     // The last state the link reported under this announcement, replayed when input resumes.
     bool haveState = false;
-    bool quitComboPressed = false;
+    int pressedHotkey = GamepadHotkeys::NoAction;
     int buttonFlags = 0;
     uint8_t lt = 0, rt = 0;
     short lsX = 0, lsY = 0, rsX = 0, rsY = 0;
@@ -31,6 +31,8 @@ struct Registry {
     bool alive = false;
     bool suppressed = false;      // window unfocused with background gamepad input off
     uint16_t mask = 0;
+    GamepadHotkeys::Bindings hotkeys;
+    GamepadHotkeys::ButtonMapping mapping;
     std::vector<Entry> entries;   // announced links
 
     // Under mutex: the controller number this link's generation is announced as, or -1.
@@ -61,20 +63,41 @@ Registry& registry() {
     return instance;
 }
 
-void discardPendingQuitEvents()
+void discardPendingHotkeyEvents()
 {
     SDL_FilterEvents([](void*, SDL_Event* event) -> int {
-        return event->type != SDL_USEREVENT || event->user.code != SDL_CODE_STEAM_CONTROLLER_QUIT;
+        return event->type != SDL_USEREVENT ||
+               (event->user.code != SDL_CODE_STEAM_CONTROLLER_QUIT &&
+                event->user.code != SDL_CODE_STEAM_CONTROLLER_HOTKEY);
     }, nullptr);
 }
 
+// Extra buttons are allowed because resting fingers report grip and stick touches.
+int findPressedHotkey(const GamepadHotkeys::Bindings& hotkeys, int buttonFlags)
+{
+    for (int action = 0; action < GamepadHotkeys::ActionCount; ++action) {
+        const int buttons = hotkeys.buttons[action];
+        if (GamepadHotkeys::isHold(action) || buttons == 0 || (buttonFlags & buttons) != buttons) continue;
+        if (action == GamepadHotkeys::Disconnect) {
+            const char* noGamepadQuit = SDL_getenv("NO_GAMEPAD_QUIT");
+            if (noGamepadQuit != nullptr && SDL_strcmp(noGamepadQuit, "1") == 0) continue;
+        }
+        return action;
+    }
+    return GamepadHotkeys::NoAction;
 }
 
-SteamControllerHost::SteamControllerHost()
+}
+
+SteamControllerHost::SteamControllerHost(const GamepadHotkeys::Bindings& hotkeys,
+                                         const GamepadHotkeys::ButtonMapping& mapping)
 {
     Registry& r = registry();
     std::lock_guard<std::mutex> lock(r.mutex);
     r.alive = true;
+    r.hotkeys = hotkeys;
+    // The face button swap applies to SDL controllers only
+    r.mapping = GamepadHotkeys::resolveMapping(mapping, false);
     r.suppressed = false;   // a new session starts from the focus notifications it receives
 }
 
@@ -92,7 +115,7 @@ void SteamControllerHost::shutdown()
     r.entries.clear();
 
     // The SDL event queue can outlive the stream, so remove any pending shortcut events.
-    discardPendingQuitEvents();
+    discardPendingHotkeyEvents();
 }
 
 void SteamControllerHost::setActiveGamepadMask(uint16_t mask)
@@ -237,9 +260,9 @@ void SteamControllerHost::notifyWindowFocus(bool focused, bool backgroundGamepad
     r.suppressed = suppress;
     if (!r.alive) return;
     if (suppress) {
-        // A HID report can queue a quit behind the focus-loss event. With the registry
+        // A HID report can queue a shortcut behind the focus-loss event. With the registry
         // mutex held, cancel pending shortcuts before any more reports can be handled.
-        discardPendingQuitEvents();
+        discardPendingHotkeyEvents();
     }
     for (const Entry& e : r.entries) {
         if (suppress) {
@@ -256,7 +279,7 @@ void SteamControllerHost::notifyWindowFocus(bool focused, bool backgroundGamepad
             }
         }
         else {
-            if (e.haveState && !e.quitComboPressed) {
+            if (e.haveState && e.pressedHotkey == GamepadHotkeys::NoAction) {
                 // The controller may have moved while nothing was forwarded: resume from its last state.
                 LiSendMultiControllerEvent((short)e.number, (short)r.mask, e.buttonFlags, e.lt, e.rt, e.lsX, e.lsY, e.rsX, e.rsY);
             }
@@ -295,28 +318,33 @@ void SteamControllerHost::linkState(SteamControllerLink& link, int generation, i
     std::lock_guard<std::mutex> lock(r.mutex);
     Entry* e = r.alive ? r.find(link, generation) : nullptr;
     if (e == nullptr) return;
-    const int quitCombo = PLAY_FLAG | BACK_FLAG | LB_FLAG | RB_FLAG;
-    const char* noGamepadQuit = SDL_getenv("NO_GAMEPAD_QUIT");
-    const bool quitPressed = (buttonFlags & quitCombo) == quitCombo &&
-                             (noGamepadQuit == nullptr || SDL_strcmp(noGamepadQuit, "1") != 0);
-    const bool wasQuitPressed = e->quitComboPressed;
+    const int hotkey = findPressedHotkey(r.hotkeys, buttonFlags);
+    const int previousHotkey = e->pressedHotkey;
+    // Hotkeys use the real buttons. Everything after this uses what the host should see.
+    buttonFlags = GamepadHotkeys::mapButtons(r.mapping, buttonFlags);
     // Remember the current state while suppressed; focus regain replays it unless
-    // it contains the quit combination.
+    // it contains a hotkey combination.
     e->haveState = true;
-    e->quitComboPressed = quitPressed;
+    e->pressedHotkey = hotkey;
     e->buttonFlags = buttonFlags; e->lt = lt; e->rt = rt;
     e->lsX = lsX; e->lsY = lsY; e->rsX = rsX; e->rsY = rsY;
     if (r.suppressed) return;
-    if (quitPressed) {
+    if (hotkey != GamepadHotkeys::NoAction) {
         // Consume the held combination, including extra grip/touch flags, so the
         // host never sees it after the neutral state or on a focus regain.
-        if (!wasQuitPressed) {
-            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Detected quit gamepad button combo");
+        if (hotkey != previousHotkey) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Detected gamepad hotkey %d", hotkey);
             LiSendMultiControllerEvent((short)e->number, (short)r.mask, 0, 0, 0, 0, 0, 0, 0);
             SDL_Event event = {};
-            // Only the streaming loop handles this shortcut.
+            // Only the streaming loop handles these shortcuts.
             event.type = SDL_USEREVENT;
-            event.user.code = SDL_CODE_STEAM_CONTROLLER_QUIT;
+            if (hotkey == GamepadHotkeys::Disconnect) {
+                event.user.code = SDL_CODE_STEAM_CONTROLLER_QUIT;
+            }
+            else {
+                event.user.code = SDL_CODE_STEAM_CONTROLLER_HOTKEY;
+                event.user.data1 = (void*)(uintptr_t)hotkey;
+            }
             SDL_PushEvent(&event);
         }
         return;

@@ -21,7 +21,8 @@
 
 SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, int streamHeight)
     : m_MultiController(prefs.multiController),
-      m_GamepadMouse(prefs.gamepadMouse),
+      m_GamepadHotkeys(prefs.gamepadHotkeyBindings()),
+      m_GamepadButtonMapping(GamepadHotkeys::resolveMapping(prefs.gamepadButtonMapping(), prefs.swapFaceButtons)),
       m_SwapMouseButtons(prefs.swapMouseButtons),
       m_ReverseScrollDirection(prefs.reverseScrollDirection),
       m_SwapFaceButtons(prefs.swapFaceButtons),
@@ -263,7 +264,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
         // One hidraw node per Bluetooth LE controller (uhid): keep it when its probe is unanswered.
         config.keepUnansweredBleNodes = true;
 #endif
-        m_SteamHost = new SteamControllerHost();
+        m_SteamHost = new SteamControllerHost(m_GamepadHotkeys, prefs.gamepadButtonMapping());
         SteamControllerHost::setActiveGamepadMask(m_GamepadMask);
         m_SteamController = new SteamControllerRunner(config, prefs.steamControllerRumbleHold, m_SteamHost);
     }

@@ -5,6 +5,7 @@
 
 #include "SDL_compat.h"
 #include "dualsensetriggers.h"
+#include "gamepadhotkeys.h"
 #include "steamcontroller/steamcontrollersdl.h"
 
 #include <memory>
@@ -30,7 +31,10 @@ struct GamepadState {
 #endif
 
     SDL_TimerID mouseEmulationTimer;
-    uint32_t lastStartDownTime;
+    bool mouseHotkeyHeld;
+    uint32_t mouseHotkeyDownTime;
+    // Gamepad buttons that are holding down a mouse button on the host
+    int mouseButtonsDown;
 
     bool clickpadButtonEmulationEnabled;
     bool emulatedClickpadButtonDown;
@@ -45,7 +49,8 @@ struct GamepadState {
     uint32_t lastAccelEventTime;
 #endif
 
-    int buttons;
+    int buttons;     // Sent to the host
+    int heldButtons; // Before button mapping, for hotkeys and mouse control
     short lsX, lsY;
     short rsX, rsY;
     unsigned char lt, rt;
@@ -84,6 +89,8 @@ public:
     void handleControllerAxisEvent(SDL_ControllerAxisEvent* event);
 
     void handleControllerButtonEvent(SDL_ControllerButtonEvent* event);
+
+    void performGamepadHotkey(int action);
 
     void initializeControllers();
 
@@ -173,6 +180,8 @@ private:
 
     void sendGamepadState(GamepadState* state);
 
+    void toggleMouseEmulation(GamepadState* state);
+
     void sendGamepadBatteryState(GamepadState* state, SDL_JoystickPowerLevel level);
 
     void updateSteamGamepadMask();
@@ -210,7 +219,8 @@ private:
 
     SDL_Window* m_Window;
     bool m_MultiController;
-    bool m_GamepadMouse;
+    GamepadHotkeys::Bindings m_GamepadHotkeys;
+    GamepadHotkeys::ButtonMapping m_GamepadButtonMapping;
     bool m_SwapMouseButtons;
     bool m_ReverseScrollDirection;
     bool m_SwapFaceButtons;
@@ -262,6 +272,4 @@ private:
     SDL_TimerID m_DragTimer;
     char m_DragButton;
     int m_NumFingersDown;
-
-    static const int k_ButtonMap[];
 };

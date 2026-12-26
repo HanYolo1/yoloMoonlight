@@ -1127,6 +1127,53 @@ static void testHostQuitCombo()
     setNoGamepadQuit(hadOriginal ? saved.c_str() : nullptr);
 }
 
+// Custom combinations reach the streaming loop as their own event, and actions that
+// are off or that need a hold are forwarded to the host like any other input.
+static void testHostCustomHotkeys()
+{
+    GamepadHotkeys::Bindings hotkeys;
+    hotkeys.buttons[GamepadHotkeys::Disconnect] = 0;
+    hotkeys.buttons[GamepadHotkeys::ToggleStats] = LS_CLK_FLAG | RS_CLK_FLAG;
+    GamepadHotkeys::ButtonMapping mapping;
+    mapping.sent[0] = GamepadHotkeys::B;           // A sends B
+    mapping.sent[7] = GamepadHotkeys::SendNothing; // Left stick click, part of the stats hotkey
+    SteamControllerHost host(hotkeys, mapping);
+    SteamControllerHost::setActiveGamepadMask(1);
+    SteamHidDeviceInfo info;
+    info.productId = PRODUCT_PUCK;
+    info.interfaceNumber = 2;
+    auto link = std::make_shared<SteamControllerLink>(1007, info,
+        std::unique_ptr<SteamHidDevice>(new FakeDevice(std::make_shared<FakeState>())), SteamControllerConfig{}, 500, &host);
+    host.announce(0, link, link->generation());
+    g_HostStates.clear();
+    g_SdlEvents.clear();
+    auto send = [&](int flags) { host.linkState(*link, link->generation(), flags, 0, 0, 0, 0, 0, 0); };
+
+    const int oldQuit = PLAY_FLAG | BACK_FLAG | LB_FLAG | RB_FLAG;
+    send(oldQuit);
+    check(g_SdlEvents.empty() && g_HostStates.size() == 1 && g_HostStates[0].flags == oldQuit,
+          "a hotkey that is off is forwarded to the host");
+    send(PLAY_FLAG);
+    check(g_SdlEvents.empty() && g_HostStates.back().flags == PLAY_FLAG, "the mouse hold is forwarded to the host");
+    send(A_FLAG | LS_CLK_FLAG | LEFT_GRIP_TOUCH_FLAG);
+    check(g_HostStates.back().flags == (B_FLAG | LEFT_GRIP_TOUCH_FLAG), "changed buttons are applied before forwarding");
+    g_HostStates.clear();
+    send(LS_CLK_FLAG | RS_CLK_FLAG | LEFT_GRIP_TOUCH_FLAG);
+    send(LS_CLK_FLAG | RS_CLK_FLAG);
+    check(g_SdlEvents.size() == 1 && g_SdlEvents[0].type == SDL_USEREVENT &&
+          g_SdlEvents[0].user.code == SDL_CODE_STEAM_CONTROLLER_HOTKEY &&
+          (int)(uintptr_t)g_SdlEvents[0].user.data1 == GamepadHotkeys::ToggleStats,
+          "a custom hotkey posts its action once per press");
+    check(g_HostStates.size() == 1 && g_HostStates[0].flags == 0, "a custom hotkey is held back from the host");
+    SteamControllerHost::notifyWindowFocus(false, false);
+    check(g_SdlEvents.empty(), "focus loss discards the queued hotkey");
+
+    host.shutdown();
+    link->stop(g_Now);
+    g_SdlEvents.clear();
+    g_HostStates.clear();
+}
+
 // Focus transitions and the pads/IMU: a finger held across the change (or set down while
 // unfocused) gets a fresh DOWN on regain rather than a MOVE the host would reject after
 // CANCEL_ALL; the gyro is zeroed on loss and the current sample is resent on regain even when
@@ -1666,6 +1713,7 @@ int main()
         testRumbleRoute();
         testHostFocusPolicy();
         testHostQuitCombo();
+        testHostCustomHotkeys();
         testHostFocusTouchAndMotion();
         testBle();
         testBleHapticKnobs();
