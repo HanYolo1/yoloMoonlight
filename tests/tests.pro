@@ -22,6 +22,8 @@ contains(CONFIG, tests) {
     SUBDIRS += gamepadStickMerge
     gamepadHotkeys.file = $$PWD/input/gamepadhotkeys.pro
     SUBDIRS += gamepadHotkeys
+    touchpadMouse.file = $$PWD/input/touchpadmouse.pro
+    SUBDIRS += touchpadMouse
     calibrationHosts.file = $$PWD/qml/calibration-hosts.pro
     SUBDIRS += calibrationHosts
     macx {

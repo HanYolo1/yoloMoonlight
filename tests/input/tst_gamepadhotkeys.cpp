@@ -25,6 +25,7 @@ int main()
     require(pressedAction(defaults, shoulders | Start) == Disconnect, "default disconnect hotkey");
     require(pressedAction(defaults, shoulders | X) == ToggleStats, "default stats hotkey");
     require(pressedAction(defaults, shoulders | Y) == ToggleTimingGraph, "default timing graph hotkey");
+    require(pressedAction(defaults, Select | Touchpad) == ToggleTouchpad, "default touchpad hotkey");
     require(pressedAction(defaults, shoulders) == NoAction, "partial combination");
     require(pressedAction(defaults, shoulders | X | A) == NoAction, "extra button");
     require(pressedAction(defaults, Start) == NoAction, "hold hotkeys never act on the press");
