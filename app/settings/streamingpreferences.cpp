@@ -27,6 +27,7 @@ static const char* const SER_GAMEPADHOTKEYS[GamepadHotkeys::ActionCount] = {
     "gamepadhotkeytiminggraph",
     "gamepadhotkeymouse",
 };
+#define SER_GAMEPADBUTTONMAP "gamepadbuttonmap"
 
 #define SER_STREAMSETTINGS "streamsettings"
 #define SER_WIDTH "width"
@@ -263,6 +264,11 @@ void StreamingPreferences::reload()
         const bool off = buttons == 0 && action != GamepadHotkeys::ToggleMouse;
         m_GamepadHotkeys.buttons[action] = off || GamepadHotkeys::isUsable(action, buttons) ?
                     buttons : defaultHotkeys.buttons[action];
+    }
+    const QStringList buttonMap = settings.value(SER_GAMEPADBUTTONMAP).toString().split(',');
+    for (int button = 0; button < GamepadHotkeys::SdlButtonCount; ++button) {
+        const int sent = buttonMap.value(button).toInt();
+        m_GamepadButtonMapping.sent[button] = GamepadHotkeys::isSendTarget(sent) ? sent : GamepadHotkeys::SendDefault;
     }
     detectNetworkBlocking = settings.value(SER_DETECTNETBLOCKING, true).toBool();
     showPerformanceOverlay = settings.value(SER_SHOWPERFOVERLAY, false).toBool();
@@ -527,6 +533,35 @@ void StreamingPreferences::resetGamepadHotkeys()
     emit gamepadHotkeysChanged();
 }
 
+QVariantList StreamingPreferences::gamepadButtonMapList() const
+{
+    QVariantList list;
+    for (int sent : m_GamepadButtonMapping.sent) {
+        list.append(sent);
+    }
+    return list;
+}
+
+bool StreamingPreferences::setGamepadButtonMapping(int button, int sent)
+{
+    if (button < 0 || button >= GamepadHotkeys::SdlButtonCount || !GamepadHotkeys::isSendTarget(sent)) {
+        return false;
+    }
+    const int defaultButton = swapFaceButtons ? GamepadHotkeys::swappedSdlButton(button) : button;
+    if (sent == GamepadHotkeys::SdlButtonMap[defaultButton]) {
+        sent = GamepadHotkeys::SendDefault;
+    }
+    m_GamepadButtonMapping.sent[button] = sent;
+    emit gamepadButtonMapChanged();
+    return true;
+}
+
+void StreamingPreferences::resetGamepadButtonMapping()
+{
+    m_GamepadButtonMapping = GamepadHotkeys::ButtonMapping();
+    emit gamepadButtonMapChanged();
+}
+
 void StreamingPreferences::save()
 {
     QSettings settings;
@@ -572,6 +607,11 @@ void StreamingPreferences::save()
     for (int action = 0; action < GamepadHotkeys::ActionCount; ++action) {
         settings.setValue(SER_GAMEPADHOTKEYS[action], m_GamepadHotkeys.buttons[action]);
     }
+    QStringList buttonMap;
+    for (int sent : m_GamepadButtonMapping.sent) {
+        buttonMap.append(QString::number(sent));
+    }
+    settings.setValue(SER_GAMEPADBUTTONMAP, buttonMap.join(','));
     settings.setValue(SER_PACKETSIZE, packetSize);
     settings.setValue(SER_PYROWAVEPACE, pyroWavePaceMbps);
     settings.setValue(SER_DETECTNETBLOCKING, detectNetworkBlocking);

@@ -98,4 +98,54 @@ inline int conflictingAction(const Bindings& bindings, int action, int buttons)
     return NoAction;
 }
 
+// What each controller button sends to games, indexed by SDL_GameControllerButton.
+// Hotkeys, mouse control and the menus keep using the real buttons, so a changed
+// button can never lock someone out of them.
+constexpr int SendDefault = 0;
+constexpr int SendNothing = -1;
+// Only buttons that every controller type has on the host can be sent.
+constexpr int SendTargetCount = 15;
+
+struct ButtonMapping {
+    int sent[SdlButtonCount] = {};
+};
+
+constexpr int swappedSdlButton(int button)
+{
+    // A <-> B and X <-> Y
+    return button < 4 ? button ^ 1 : button;
+}
+
+inline bool isSendTarget(int value)
+{
+    if (value == SendDefault || value == SendNothing) return true;
+    for (int i = 0; i < SendTargetCount; ++i) {
+        if (SdlButtonMap[i] == value) return true;
+    }
+    return false;
+}
+
+// Returns the flag that each button sends. The result is indexed by the button
+// after the face button swap, which is how the input code tracks held buttons.
+inline ButtonMapping resolveMapping(const ButtonMapping& mapping, bool swapFaceButtons)
+{
+    ButtonMapping resolved;
+    for (int i = 0; i < SdlButtonCount; ++i) {
+        const int button = swapFaceButtons ? swappedSdlButton(i) : i;
+        resolved.sent[button] = mapping.sent[i] == SendDefault ? SdlButtonMap[button] :
+                                mapping.sent[i] == SendNothing ? 0 : mapping.sent[i];
+    }
+    return resolved;
+}
+
+// Flags that are not SDL buttons, such as grip touches, pass through unchanged.
+inline int mapButtons(const ButtonMapping& resolved, int buttons)
+{
+    int sent = buttons & ~AllButtons;
+    for (int i = 0; i < SdlButtonCount; ++i) {
+        if (buttons & SdlButtonMap[i]) sent |= resolved.sent[i];
+    }
+    return sent;
+}
+
 } // namespace GamepadHotkeys

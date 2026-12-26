@@ -49,5 +49,20 @@ int main()
     require(conflictingAction(defaults, ToggleStats, Start | A) == NoAction, "a press may contain the hold");
     require(conflictingAction(defaults, ToggleMouse, Select | LeftShoulder) == NoAction, "the hold may be part of a press");
     require(conflictingAction(defaults, ToggleMouse, shoulders | X | A) == ToggleStats, "the hold can't contain a press");
+
+    ButtonMapping mapping;
+    const int all = AllButtons | 0x400000;
+    require(mapButtons(resolveMapping(mapping, false), all) == all, "defaults pass everything through");
+    // The input code has already swapped the face buttons when it maps them.
+    require(mapButtons(resolveMapping(mapping, true), A | Start) == (A | Start), "defaults with the swap");
+    mapping.sent[0] = X;           // the real A button
+    mapping.sent[9] = SendNothing; // the left shoulder
+    mapping.sent[16] = X;          // a paddle
+    const ButtonMapping plain = resolveMapping(mapping, false);
+    require(mapButtons(plain, A | LeftShoulder | Up) == (X | Up), "changed and disabled buttons");
+    require(mapButtons(plain, A | Paddle1) == X && mapButtons(plain, Paddle1) == X, "two buttons can send the same");
+    require(mapButtons(resolveMapping(mapping, true), B) == X, "the real A button arrives as B after the swap");
+    require(mapButtons(resolveMapping(mapping, true), A) == A, "the real B button keeps its swapped default");
+    require(isSendTarget(A) && isSendTarget(SendNothing) && !isSendTarget(Paddle1) && !isSendTarget(A | B), "send targets");
     return 0;
 }

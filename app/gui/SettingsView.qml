@@ -283,6 +283,12 @@ FocusScope {
         actionNames: [qsTr("Disconnect from the stream"), qsTr("Show or hide performance stats"),
                       qsTr("Show or hide the frametime graph"), qsTr("Turn mouse control on or off")]
     }
+    ControllerLayoutDialog {
+        id: controllerLayoutDialog
+        property Item ownerRow
+        actionNames: gamepadHotkeyDialog.actionNames
+        onClosed: Qt.callLater(function() { if (ownerRow && ownerRow.visible) ownerRow.forceActiveFocus() })
+    }
     NavigableMessageDialog {
         id: helpDialog
         objectName: "settingsHelpDialog"
@@ -2325,6 +2331,16 @@ FocusScope {
             Column {
                 anchors.fill: parent
                 spacing: 0
+
+                ConsoleButton {
+                    id: controllerLayoutButton
+                    objectName: "controllerLayoutOpen"
+                    text: qsTr("Controller layout and button mapping")
+                    textOnly: true
+                    textAlignment: Text.AlignLeft
+                    ToolTip.text: qsTr("See what each button, hotkey and mouse control does while streaming, and change what buttons send to games.")
+                    onClicked: { controllerLayoutDialog.ownerRow = controllerLayoutButton; controllerLayoutDialog.open() }
+                }
 
                 ConsoleCheckBox {
                     id: swapFaceButtonsCheck

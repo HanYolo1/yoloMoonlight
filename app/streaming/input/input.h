@@ -49,7 +49,8 @@ struct GamepadState {
     uint32_t lastAccelEventTime;
 #endif
 
-    int buttons;
+    int buttons;     // Sent to the host
+    int heldButtons; // Before button mapping, for hotkeys and mouse control
     short lsX, lsY;
     short rsX, rsY;
     unsigned char lt, rt;
@@ -219,6 +220,7 @@ private:
     SDL_Window* m_Window;
     bool m_MultiController;
     GamepadHotkeys::Bindings m_GamepadHotkeys;
+    GamepadHotkeys::ButtonMapping m_GamepadButtonMapping;
     bool m_SwapMouseButtons;
     bool m_ReverseScrollDirection;
     bool m_SwapFaceButtons;

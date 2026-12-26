@@ -27,7 +27,8 @@ class SteamControllerHost : public SteamControllerLink::Listener {
 public:
     enum EventKind { LinkConnected = 1, LinkDisconnected = 2 };
 
-    explicit SteamControllerHost(const GamepadHotkeys::Bindings& hotkeys = {});
+    explicit SteamControllerHost(const GamepadHotkeys::Bindings& hotkeys = {},
+                                 const GamepadHotkeys::ButtonMapping& mapping = {});
     ~SteamControllerHost() override;
 
     // ----- main thread (SdlInputHandler) -----

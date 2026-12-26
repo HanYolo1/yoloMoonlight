@@ -82,7 +82,7 @@ void SdlInputHandler::sendGamepadState(GamepadState* state)
     // Handle Select+PS as the clickpad button on PS4/5 controllers without a clickpad mapping
     int buttons = state->buttons;
     if (state->clickpadButtonEmulationEnabled) {
-        if (state->buttons == (BACK_FLAG | SPECIAL_FLAG)) {
+        if (state->heldButtons == (BACK_FLAG | SPECIAL_FLAG)) {
             buttons = MISC_FLAG;
             state->emulatedClickpadButtonDown = true;
         }
@@ -374,9 +374,10 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
     const int mouseButton = mouseButtonForGamepadButton(button);
 
     if (event->state == SDL_PRESSED) {
-        state->buttons |= button;
+        state->heldButtons |= button;
+        state->buttons = GamepadHotkeys::mapButtons(m_GamepadButtonMapping, state->heldButtons);
 
-        if ((button & mouseHotkey) && (state->buttons & mouseHotkey) == mouseHotkey) {
+        if ((button & mouseHotkey) && (state->heldButtons & mouseHotkey) == mouseHotkey) {
             state->mouseHotkeyHeld = true;
             state->mouseHotkeyDownTime = SDL_GetTicks();
         }
@@ -402,7 +403,7 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
 
         // Check on presses only. Releasing one button of a larger combination
         // must not trigger the hotkey for the buttons that are still held.
-        const int hotkey = GamepadHotkeys::pressedAction(m_GamepadHotkeys, state->buttons);
+        const int hotkey = GamepadHotkeys::pressedAction(m_GamepadHotkeys, state->heldButtons);
         if (hotkey != GamepadHotkeys::NoAction &&
                 (hotkey != GamepadHotkeys::Disconnect || qgetenv("NO_GAMEPAD_QUIT") != "1")) {
             // The same press must not toggle mouse emulation when it is released
@@ -417,7 +418,8 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
         }
     }
     else {
-        state->buttons &= ~button;
+        state->heldButtons &= ~button;
+        state->buttons = GamepadHotkeys::mapButtons(m_GamepadButtonMapping, state->heldButtons);
 
         if (state->mouseButtonsDown & button) {
             LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, mouseButton);

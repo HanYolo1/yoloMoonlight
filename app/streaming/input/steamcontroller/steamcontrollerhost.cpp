@@ -32,6 +32,7 @@ struct Registry {
     bool suppressed = false;      // window unfocused with background gamepad input off
     uint16_t mask = 0;
     GamepadHotkeys::Bindings hotkeys;
+    GamepadHotkeys::ButtonMapping mapping;
     std::vector<Entry> entries;   // announced links
 
     // Under mutex: the controller number this link's generation is announced as, or -1.
@@ -88,12 +89,15 @@ int findPressedHotkey(const GamepadHotkeys::Bindings& hotkeys, int buttonFlags)
 
 }
 
-SteamControllerHost::SteamControllerHost(const GamepadHotkeys::Bindings& hotkeys)
+SteamControllerHost::SteamControllerHost(const GamepadHotkeys::Bindings& hotkeys,
+                                         const GamepadHotkeys::ButtonMapping& mapping)
 {
     Registry& r = registry();
     std::lock_guard<std::mutex> lock(r.mutex);
     r.alive = true;
     r.hotkeys = hotkeys;
+    // The face button swap applies to SDL controllers only
+    r.mapping = GamepadHotkeys::resolveMapping(mapping, false);
     r.suppressed = false;   // a new session starts from the focus notifications it receives
 }
 
@@ -316,6 +320,8 @@ void SteamControllerHost::linkState(SteamControllerLink& link, int generation, i
     if (e == nullptr) return;
     const int hotkey = findPressedHotkey(r.hotkeys, buttonFlags);
     const int previousHotkey = e->pressedHotkey;
+    // Hotkeys use the real buttons. Everything after this uses what the host should see.
+    buttonFlags = GamepadHotkeys::mapButtons(r.mapping, buttonFlags);
     // Remember the current state while suppressed; focus regain replays it unless
     // it contains a hotkey combination.
     e->haveState = true;

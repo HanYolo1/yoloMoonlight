@@ -1134,7 +1134,10 @@ static void testHostCustomHotkeys()
     GamepadHotkeys::Bindings hotkeys;
     hotkeys.buttons[GamepadHotkeys::Disconnect] = 0;
     hotkeys.buttons[GamepadHotkeys::ToggleStats] = LS_CLK_FLAG | RS_CLK_FLAG;
-    SteamControllerHost host(hotkeys);
+    GamepadHotkeys::ButtonMapping mapping;
+    mapping.sent[0] = GamepadHotkeys::B;           // A sends B
+    mapping.sent[7] = GamepadHotkeys::SendNothing; // Left stick click, part of the stats hotkey
+    SteamControllerHost host(hotkeys, mapping);
     SteamControllerHost::setActiveGamepadMask(1);
     SteamHidDeviceInfo info;
     info.productId = PRODUCT_PUCK;
@@ -1152,6 +1155,8 @@ static void testHostCustomHotkeys()
           "a hotkey that is off is forwarded to the host");
     send(PLAY_FLAG);
     check(g_SdlEvents.empty() && g_HostStates.back().flags == PLAY_FLAG, "the mouse hold is forwarded to the host");
+    send(A_FLAG | LS_CLK_FLAG | LEFT_GRIP_TOUCH_FLAG);
+    check(g_HostStates.back().flags == (B_FLAG | LEFT_GRIP_TOUCH_FLAG), "changed buttons are applied before forwarding");
     g_HostStates.clear();
     send(LS_CLK_FLAG | RS_CLK_FLAG | LEFT_GRIP_TOUCH_FLAG);
     send(LS_CLK_FLAG | RS_CLK_FLAG);
