@@ -26,6 +26,7 @@ static const char* const SER_GAMEPADHOTKEYS[GamepadHotkeys::ActionCount] = {
     "gamepadhotkeystats",
     "gamepadhotkeytiminggraph",
     "gamepadhotkeymouse",
+    "gamepadhotkeytouchpad",
 };
 #define SER_GAMEPADBUTTONMAP "gamepadbuttonmap"
 

@@ -1155,6 +1155,9 @@ static void testHostCustomHotkeys()
           "a hotkey that is off is forwarded to the host");
     send(PLAY_FLAG);
     check(g_SdlEvents.empty() && g_HostStates.back().flags == PLAY_FLAG, "the mouse hold is forwarded to the host");
+    send(BACK_FLAG | TOUCHPAD_FLAG);
+    check(g_SdlEvents.empty() && g_HostStates.back().flags == (BACK_FLAG | TOUCHPAD_FLAG),
+          "the touchpad hotkey is forwarded to the host");
     send(A_FLAG | LS_CLK_FLAG | LEFT_GRIP_TOUCH_FLAG);
     check(g_HostStates.back().flags == (B_FLAG | LEFT_GRIP_TOUCH_FLAG), "changed buttons are applied before forwarding");
     g_HostStates.clear();

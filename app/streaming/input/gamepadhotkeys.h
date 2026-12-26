@@ -40,6 +40,8 @@ enum Action {
     ToggleTimingGraph,
     // Held and then released, unlike the others, which act on the press.
     ToggleMouse,
+    // Switches a PlayStation touchpad between the game and the host's mouse.
+    ToggleTouchpad,
     ActionCount
 };
 
@@ -50,6 +52,7 @@ struct Bindings {
         Select | LeftShoulder | RightShoulder | X,
         Select | LeftShoulder | RightShoulder | Y,
         Start,
+        Select | Touchpad,
     };
 };
 

@@ -281,7 +281,8 @@ FocusScope {
         id: gamepadHotkeyDialog
         // Indexed by StreamingPreferences.GamepadHotkey
         actionNames: [qsTr("Disconnect from the stream"), qsTr("Show or hide performance stats"),
-                      qsTr("Show or hide the frametime graph"), qsTr("Turn mouse control on or off")]
+                      qsTr("Show or hide the frametime graph"), qsTr("Turn mouse control on or off"),
+                      qsTr("Use the touchpad as a trackpad")]
     }
     ControllerLayoutDialog {
         id: controllerLayoutDialog
@@ -2994,6 +2995,16 @@ FocusScope {
                     labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_MOUSE] }
                     description: qsTr("Hold for a second while streaming, then let go. The sticks then move the mouse pointer and the face buttons click.") + " " +
                                  qsTr("This doesn't work with a directly driven Steam Controller (2026).")
+                }
+
+                GamepadHotkeyRow {
+                    objectName: "gamepadHotkeyTouchpad"
+                    width: parent.width
+                    action: StreamingPreferences.GH_TOUCHPAD
+                    dialog: gamepadHotkeyDialog
+                    labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_TOUCHPAD] }
+                    description: qsTr("Press these buttons on a PlayStation controller while streaming to switch its touchpad between the game and the mouse.") + " " +
+                                 qsTr("As a trackpad, one finger moves the pointer and two fingers scroll. Tap or press to click, or use two fingers to right-click.")
                 }
 
                 ConsoleButton {

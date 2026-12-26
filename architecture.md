@@ -2290,7 +2290,10 @@ host state and holds the combination back until release. `NO_GAMEPAD_QUIT=1`
 disables only the disconnect hotkey. Both input paths take their combinations from
 `StreamingPreferences::gamepadHotkeyBindings()`; the defaults and matching rules are
 in [gamepadhotkeys.h](app/streaming/input/gamepadhotkeys.h). Stream teardown removes
-pending shortcut events. Focus suppression neither triggers a shortcut nor replays
+pending shortcut events. On SDL controllers with one touchpad, `ToggleTouchpad` moves
+its touches and click from the controller to the host's mouse until toggled again or
+the controller disconnects. The gestures are in
+[touchpadmouse.h](app/streaming/input/touchpadmouse.h). Focus suppression neither triggers a shortcut nor replays
 a held combination to the host.
 
 Windows/Linux DualSense waveform feedback (updated 2026-10-05) runs separately
