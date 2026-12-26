@@ -14,7 +14,7 @@
 
 #include <QtMath>
 
-// How long the Start button must be pressed to toggle mouse emulation
+// How long the hotkey must be held to toggle mouse emulation
 #define MOUSE_EMULATION_LONG_PRESS_TIME 750
 
 // How long between polling the gamepad to send virtual mouse input
@@ -31,16 +31,32 @@
 #define ML_HAPTIC_SIMPLE_RUMBLE     (1U << 17)
 #define ML_HAPTIC_GC_TRIGGER_RUMBLE (1U << 18)
 
-const int SdlInputHandler::k_ButtonMap[] = {
-    A_FLAG, B_FLAG, X_FLAG, Y_FLAG,
-    BACK_FLAG, SPECIAL_FLAG, PLAY_FLAG,
-    LS_CLK_FLAG, RS_CLK_FLAG,
-    LB_FLAG, RB_FLAG,
-    UP_FLAG, DOWN_FLAG, LEFT_FLAG, RIGHT_FLAG,
-    MISC_FLAG,
-    PADDLE1_FLAG, PADDLE2_FLAG, PADDLE3_FLAG, PADDLE4_FLAG,
-    TOUCHPAD_FLAG,
-};
+// The hotkey header can't include Limelight, so check here that its values match
+static_assert(GamepadHotkeys::Up == UP_FLAG && GamepadHotkeys::Down == DOWN_FLAG &&
+              GamepadHotkeys::Left == LEFT_FLAG && GamepadHotkeys::Right == RIGHT_FLAG &&
+              GamepadHotkeys::Start == PLAY_FLAG && GamepadHotkeys::Select == BACK_FLAG &&
+              GamepadHotkeys::LeftStick == LS_CLK_FLAG && GamepadHotkeys::RightStick == RS_CLK_FLAG &&
+              GamepadHotkeys::LeftShoulder == LB_FLAG && GamepadHotkeys::RightShoulder == RB_FLAG &&
+              GamepadHotkeys::Guide == SPECIAL_FLAG &&
+              GamepadHotkeys::A == A_FLAG && GamepadHotkeys::B == B_FLAG &&
+              GamepadHotkeys::X == X_FLAG && GamepadHotkeys::Y == Y_FLAG &&
+              GamepadHotkeys::Paddle1 == PADDLE1_FLAG && GamepadHotkeys::Paddle2 == PADDLE2_FLAG &&
+              GamepadHotkeys::Paddle3 == PADDLE3_FLAG && GamepadHotkeys::Paddle4 == PADDLE4_FLAG &&
+              GamepadHotkeys::Touchpad == TOUCHPAD_FLAG && GamepadHotkeys::Misc == MISC_FLAG,
+              "Gamepad hotkey buttons must match the Limelight button flags");
+
+// The mouse button that a gamepad button presses during mouse emulation, or 0
+static int mouseButtonForGamepadButton(int button)
+{
+    switch (button) {
+    case A_FLAG: return BUTTON_LEFT;
+    case B_FLAG: return BUTTON_RIGHT;
+    case X_FLAG: return BUTTON_MIDDLE;
+    case LB_FLAG: return BUTTON_X1;
+    case RB_FLAG: return BUTTON_X2;
+    default: return 0;
+    }
+}
 
 GamepadState*
 SdlInputHandler::findStateForGamepad(SDL_JoystickID id)
@@ -255,9 +271,76 @@ void SdlInputHandler::handleControllerAxisEvent(SDL_ControllerAxisEvent* event)
     }
 }
 
+void SdlInputHandler::performGamepadHotkey(int action)
+{
+    switch (action) {
+    case GamepadHotkeys::Disconnect:
+    {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Detected quit gamepad button combo");
+
+        // Push a quit event to the main loop
+        SDL_Event event;
+        event.type = SDL_QUIT;
+        event.quit.timestamp = SDL_GetTicks();
+        SDL_PushEvent(&event);
+        break;
+    }
+    case GamepadHotkeys::ToggleStats:
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Detected stats toggle gamepad combo");
+
+        // Toggle the stats overlay
+        Session::get()->getOverlayManager().setOverlayState(Overlay::OverlayDebug,
+                                                            !Session::get()->getOverlayManager().isStatsEnabled());
+        break;
+    case GamepadHotkeys::ToggleTimingGraph:
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Detected frametime graph toggle gamepad combo");
+
+        Session::get()->getOverlayManager().setTimingGraphState(
+            !Session::get()->getOverlayManager().isTimingGraphEnabled());
+        break;
+    default:
+        break;
+    }
+}
+
+void SdlInputHandler::toggleMouseEmulation(GamepadState* state)
+{
+    if (state->mouseEmulationTimer != 0) {
+        SDL_RemoveTimer(state->mouseEmulationTimer);
+        state->mouseEmulationTimer = 0;
+
+        // Other hotkey buttons can still be holding a mouse button down
+        for (int button : GamepadHotkeys::SdlButtonMap) {
+            if (state->mouseButtonsDown & button) {
+                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, mouseButtonForGamepadButton(button));
+            }
+        }
+        state->mouseButtonsDown = 0;
+
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Mouse emulation deactivated");
+        Session::get()->notifyMouseEmulationMode(false);
+    }
+    else {
+        // The host won't see this gamepad again until mouse emulation ends,
+        // so release everything that is still held
+        LiSendMultiControllerEvent(state->index, m_GamepadMask,
+                                   0, 0, 0, 0, 0, 0, 0);
+
+        state->mouseEmulationTimer = SDL_AddTimer(MOUSE_EMULATION_POLLING_INTERVAL, SdlInputHandler::mouseEmulationTimerCallback, state);
+
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Mouse emulation active");
+        Session::get()->notifyMouseEmulationMode(true);
+    }
+}
+
 void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* event)
 {
-    if (event->button >= SDL_arraysize(k_ButtonMap)) {
+    if (event->button >= SDL_arraysize(GamepadHotkeys::SdlButtonMap)) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                     "No mapping for gamepad button: %u",
                     event->button);
@@ -286,27 +369,22 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
         }
     }
 
-    if (event->state == SDL_PRESSED) {
-        state->buttons |= k_ButtonMap[event->button];
+    const int button = GamepadHotkeys::SdlButtonMap[event->button];
+    const int mouseHotkey = m_GamepadHotkeys.buttons[GamepadHotkeys::ToggleMouse];
+    const int mouseButton = mouseButtonForGamepadButton(button);
 
-        if (event->button == SDL_CONTROLLER_BUTTON_START) {
-            state->lastStartDownTime = SDL_GetTicks();
+    if (event->state == SDL_PRESSED) {
+        state->buttons |= button;
+
+        if ((button & mouseHotkey) && (state->buttons & mouseHotkey) == mouseHotkey) {
+            state->mouseHotkeyHeld = true;
+            state->mouseHotkeyDownTime = SDL_GetTicks();
         }
-        else if (state->mouseEmulationTimer != 0) {
-            if (event->button == SDL_CONTROLLER_BUTTON_A) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_B) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_RIGHT);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_X) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_MIDDLE);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_X1);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_X2);
+
+        if (state->mouseEmulationTimer != 0) {
+            if (mouseButton != 0) {
+                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, mouseButton);
+                state->mouseButtonsDown |= button;
             }
             else if (event->button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
                 LiSendScrollEvent(1);
@@ -321,95 +399,37 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
                 LiSendHScrollEvent(-1);
             }
         }
+
+        // Check on presses only. Releasing one button of a larger combination
+        // must not trigger the hotkey for the buttons that are still held.
+        const int hotkey = GamepadHotkeys::pressedAction(m_GamepadHotkeys, state->buttons);
+        if (hotkey != GamepadHotkeys::NoAction &&
+                (hotkey != GamepadHotkeys::Disconnect || qgetenv("NO_GAMEPAD_QUIT") != "1")) {
+            // The same press must not toggle mouse emulation when it is released
+            state->mouseHotkeyHeld = false;
+
+            performGamepadHotkey(hotkey);
+
+            // Clear buttons down on this gamepad
+            LiSendMultiControllerEvent(state->index, m_GamepadMask,
+                                       0, 0, 0, 0, 0, 0, 0);
+            return;
+        }
     }
     else {
-        state->buttons &= ~k_ButtonMap[event->button];
+        state->buttons &= ~button;
 
-        if (event->button == SDL_CONTROLLER_BUTTON_START) {
-            if (SDL_GetTicks() - state->lastStartDownTime > MOUSE_EMULATION_LONG_PRESS_TIME) {
-                if (state->mouseEmulationTimer != 0) {
-                    SDL_RemoveTimer(state->mouseEmulationTimer);
-                    state->mouseEmulationTimer = 0;
+        if (state->mouseButtonsDown & button) {
+            LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, mouseButton);
+            state->mouseButtonsDown &= ~button;
+        }
 
-                    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                                "Mouse emulation deactivated");
-                    Session::get()->notifyMouseEmulationMode(false);
-                }
-                else if (m_GamepadMouse) {
-                    // Send the start button up event to the host, since we won't do it below
-                    sendGamepadState(state);
-
-                    state->mouseEmulationTimer = SDL_AddTimer(MOUSE_EMULATION_POLLING_INTERVAL, SdlInputHandler::mouseEmulationTimerCallback, state);
-
-                    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                                "Mouse emulation active");
-                    Session::get()->notifyMouseEmulationMode(true);
-                }
+        if (state->mouseHotkeyHeld && (button & mouseHotkey)) {
+            state->mouseHotkeyHeld = false;
+            if (SDL_GetTicks() - state->mouseHotkeyDownTime > MOUSE_EMULATION_LONG_PRESS_TIME) {
+                toggleMouseEmulation(state);
             }
         }
-        else if (state->mouseEmulationTimer != 0) {
-            if (event->button == SDL_CONTROLLER_BUTTON_A) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_B) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_X) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_MIDDLE);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_X1);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_X2);
-            }
-        }
-    }
-
-    // Handle Start+Select+L1+R1 as a gamepad quit combo
-    if (state->buttons == (PLAY_FLAG | BACK_FLAG | LB_FLAG | RB_FLAG) && qgetenv("NO_GAMEPAD_QUIT") != "1") {
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Detected quit gamepad button combo");
-
-        // Push a quit event to the main loop
-        SDL_Event event;
-        event.type = SDL_QUIT;
-        event.quit.timestamp = SDL_GetTicks();
-        SDL_PushEvent(&event);
-
-        // Clear buttons down on this gamepad
-        LiSendMultiControllerEvent(state->index, m_GamepadMask,
-                                   0, 0, 0, 0, 0, 0, 0);
-        return;
-    }
-
-    // Handle Select+L1+R1+X as a gamepad overlay combo
-    if (state->buttons == (BACK_FLAG | LB_FLAG | RB_FLAG | X_FLAG)) {
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Detected stats toggle gamepad combo");
-
-        // Toggle the stats overlay
-        Session::get()->getOverlayManager().setOverlayState(Overlay::OverlayDebug,
-                                                            !Session::get()->getOverlayManager().isStatsEnabled());
-
-        // Clear buttons down on this gamepad
-        LiSendMultiControllerEvent(state->index, m_GamepadMask,
-                                   0, 0, 0, 0, 0, 0, 0);
-        return;
-    }
-
-    // Handle Select+L1+R1+Y (Triangle) as the frametime graph combo
-    if (state->buttons == (BACK_FLAG | LB_FLAG | RB_FLAG | Y_FLAG)) {
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Detected frametime graph toggle gamepad combo");
-
-        Session::get()->getOverlayManager().setTimingGraphState(
-            !Session::get()->getOverlayManager().isTimingGraphEnabled());
-
-        // Clear buttons down on this gamepad
-        LiSendMultiControllerEvent(state->index, m_GamepadMask,
-                                   0, 0, 0, 0, 0, 0, 0);
-        return;
     }
 
     // Only send the gamepad state to the host if it's not in mouse emulation mode
@@ -532,9 +552,9 @@ void SdlInputHandler::sendControllerArrival(GamepadState* state)
     }
 
     uint32_t supportedButtonFlags = 0;
-    for (int i = 0; i < (int)SDL_arraysize(k_ButtonMap); i++) {
+    for (int i = 0; i < (int)SDL_arraysize(GamepadHotkeys::SdlButtonMap); i++) {
         if (SDL_GameControllerHasButton(state->controller, (SDL_GameControllerButton)i)) {
-            supportedButtonFlags |= k_ButtonMap[i];
+            supportedButtonFlags |= GamepadHotkeys::SdlButtonMap[i];
         }
     }
 

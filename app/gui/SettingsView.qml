@@ -277,6 +277,12 @@ FocusScope {
         }
     }
     ConsoleValueEditor { id: valueEditor }
+    GamepadHotkeyDialog {
+        id: gamepadHotkeyDialog
+        // Indexed by StreamingPreferences.GamepadHotkey
+        actionNames: [qsTr("Disconnect from the stream"), qsTr("Show or hide performance stats"),
+                      qsTr("Show or hide the frametime graph"), qsTr("Turn mouse control on or off")]
+    }
     NavigableMessageDialog {
         id: helpDialog
         objectName: "settingsHelpDialog"
@@ -2354,18 +2360,6 @@ FocusScope {
                 }
 
                 ConsoleCheckBox {
-                    id: gamepadMouseCheck
-                    hoverEnabled: true
-                    width: parent.width
-                    text: qsTr("Enable mouse control with gamepads by holding the 'Start' button")
-                    font.pixelSize: Style.typeSize("body", settingsShell.Window.window)
-                    checked: StreamingPreferences.gamepadMouse
-                    onCheckedChanged: {
-                        StreamingPreferences.gamepadMouse = checked
-                    }
-                }
-
-                ConsoleCheckBox {
                     id: backgroundGamepadCheck
                     width: parent.width
                     text: qsTr("Process gamepad input when Moonlight is in the background")
@@ -2908,7 +2902,7 @@ FocusScope {
                     ToolTip.timeout: 5000
                     ToolTip.visible: !settingsShell.desktopPreferences && hovered
                     ToolTip.text: qsTr("Display real-time stream performance information while streaming.") + "\n\n" +
-                                  qsTr("You can toggle it at any time while streaming using Ctrl+Alt+Shift+S or Select+L1+R1+X.") + "\n\n" +
+                                  qsTr("You can toggle it at any time while streaming using Ctrl+Alt+Shift+S or the controller hotkey in Input & Controllers.") + "\n\n" +
                                   qsTr("The performance overlay is not supported on Steam Link or Raspberry Pi.")
                 }
 
@@ -2926,7 +2920,72 @@ FocusScope {
                     ToolTip.timeout: 10000
                     ToolTip.visible: !settingsShell.desktopPreferences && hovered
                     ToolTip.text: qsTr("Shows planned, submitted and displayed frame intervals in separate lanes during VRR streaming, so you can see where a stutter starts. Variation under 1 ms is drawn flat.") + "\n\n" +
-                                  qsTr("You can toggle it at any time while streaming using Ctrl+Alt+Shift+F or Select+L1+R1+Y (Triangle).")
+                                  qsTr("You can toggle it at any time while streaming using Ctrl+Alt+Shift+F or the controller hotkey in Input & Controllers.")
+                }
+            }
+        }
+
+        // Search lists matches in declaration order. Keep this after the stats and
+        // graph switches so that they come before the hotkeys that toggle them.
+        ConsoleSettingsSection {
+            id: gamepadHotkeysGroupBox
+            readonly property int settingsCategory: 2
+            visible: settingsShell.indexing || settingsShell.category === settingsCategory
+            width: (parent.width - (parent.leftPadding + parent.rightPadding))
+            padding: Style.px(0, settingsShell.Window.window)
+            title: qsTr("Controller hotkeys")
+            font.pixelSize: Style.typeSize("body", settingsShell.Window.window)
+
+            Column {
+                anchors.fill: parent
+                spacing: 0
+
+                GamepadHotkeyRow {
+                    objectName: "gamepadHotkeyDisconnect"
+                    width: parent.width
+                    action: StreamingPreferences.GH_DISCONNECT
+                    dialog: gamepadHotkeyDialog
+                    labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_DISCONNECT] }
+                    description: qsTr("Press these controller buttons together while streaming to end the stream.") + " " +
+                                 qsTr("Ctrl+Alt+Shift+Q does the same on a keyboard.")
+                }
+
+                GamepadHotkeyRow {
+                    objectName: "gamepadHotkeyStats"
+                    width: parent.width
+                    action: StreamingPreferences.GH_STATS
+                    dialog: gamepadHotkeyDialog
+                    labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_STATS] }
+                    description: qsTr("Press these controller buttons together while streaming.") + " " +
+                                 qsTr("Ctrl+Alt+Shift+S does the same on a keyboard.")
+                }
+
+                GamepadHotkeyRow {
+                    objectName: "gamepadHotkeyTimingGraph"
+                    width: parent.width
+                    action: StreamingPreferences.GH_TIMING_GRAPH
+                    dialog: gamepadHotkeyDialog
+                    labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_TIMING_GRAPH] }
+                    description: qsTr("Press these controller buttons together while streaming.") + " " +
+                                 qsTr("Ctrl+Alt+Shift+F does the same on a keyboard.")
+                }
+
+                GamepadHotkeyRow {
+                    objectName: "gamepadHotkeyMouse"
+                    width: parent.width
+                    action: StreamingPreferences.GH_MOUSE
+                    dialog: gamepadHotkeyDialog
+                    labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_MOUSE] }
+                    description: qsTr("Hold for a second while streaming, then let go. The sticks then move the mouse pointer and the face buttons click.") + " " +
+                                 qsTr("This doesn't work with a directly driven Steam Controller (2026).")
+                }
+
+                ConsoleButton {
+                    objectName: "gamepadHotkeysReset"
+                    text: qsTr("Restore default controller hotkeys")
+                    textOnly: true
+                    textAlignment: Text.AlignLeft
+                    onClicked: StreamingPreferences.resetGamepadHotkeys()
                 }
             }
         }

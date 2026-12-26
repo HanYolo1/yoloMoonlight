@@ -20,6 +20,14 @@
 
 #include <vector>
 
+// Settings names, indexed by GamepadHotkeys::Action
+static const char* const SER_GAMEPADHOTKEYS[GamepadHotkeys::ActionCount] = {
+    "gamepadhotkeydisconnect",
+    "gamepadhotkeystats",
+    "gamepadhotkeytiminggraph",
+    "gamepadhotkeymouse",
+};
+
 #define SER_STREAMSETTINGS "streamsettings"
 #define SER_WIDTH "width"
 #define SER_HEIGHT "height"
@@ -248,6 +256,14 @@ void StreamingPreferences::reload()
     configurationWarnings = settings.value(SER_CONFWARNINGS, true).toBool();
     richPresence = settings.value(SER_RICHPRESENCE, true).toBool();
     gamepadMouse = settings.value(SER_GAMEPADMOUSE, true).toBool();
+    const GamepadHotkeys::Bindings defaultHotkeys;
+    for (int action = 0; action < GamepadHotkeys::ActionCount; ++action) {
+        const int buttons = settings.value(SER_GAMEPADHOTKEYS[action], defaultHotkeys.buttons[action]).toInt();
+        // Mouse control is turned off with gamepadMouse, so it always keeps its buttons
+        const bool off = buttons == 0 && action != GamepadHotkeys::ToggleMouse;
+        m_GamepadHotkeys.buttons[action] = off || GamepadHotkeys::isUsable(action, buttons) ?
+                    buttons : defaultHotkeys.buttons[action];
+    }
     detectNetworkBlocking = settings.value(SER_DETECTNETBLOCKING, true).toBool();
     showPerformanceOverlay = settings.value(SER_SHOWPERFOVERLAY, false).toBool();
     showFrametimeGraph = settings.value(SER_SHOWFRAMETIMEGRAPH, false).toBool();
@@ -459,6 +475,58 @@ void StreamingPreferences::setBenqGr10VrrRestart(bool enabled)
     }
 }
 
+GamepadHotkeys::Bindings StreamingPreferences::gamepadHotkeyBindings() const
+{
+    GamepadHotkeys::Bindings bindings = m_GamepadHotkeys;
+    if (!gamepadMouse) {
+        bindings.buttons[GamepadHotkeys::ToggleMouse] = 0;
+    }
+    return bindings;
+}
+
+QVariantList StreamingPreferences::gamepadHotkeyList() const
+{
+    QVariantList list;
+    for (int buttons : gamepadHotkeyBindings().buttons) {
+        list.append(buttons);
+    }
+    return list;
+}
+
+int StreamingPreferences::gamepadHotkeyConflict(int action, int buttons) const
+{
+    return GamepadHotkeys::conflictingAction(gamepadHotkeyBindings(), action, buttons);
+}
+
+bool StreamingPreferences::setGamepadHotkey(int action, int buttons)
+{
+    if (action < 0 || action >= GamepadHotkeys::ActionCount) {
+        return false;
+    }
+    if (buttons != 0 && (!GamepadHotkeys::isUsable(action, buttons) ||
+                         gamepadHotkeyConflict(action, buttons) != GamepadHotkeys::NoAction)) {
+        return false;
+    }
+
+    if (action == GamepadHotkeys::ToggleMouse) {
+        gamepadMouse = buttons != 0;
+        emit gamepadMouseChanged();
+    }
+    if (buttons != 0 || action != GamepadHotkeys::ToggleMouse) {
+        m_GamepadHotkeys.buttons[action] = buttons;
+    }
+    emit gamepadHotkeysChanged();
+    return true;
+}
+
+void StreamingPreferences::resetGamepadHotkeys()
+{
+    m_GamepadHotkeys = GamepadHotkeys::Bindings();
+    gamepadMouse = true;
+    emit gamepadMouseChanged();
+    emit gamepadHotkeysChanged();
+}
+
 void StreamingPreferences::save()
 {
     QSettings settings;
@@ -501,6 +569,9 @@ void StreamingPreferences::save()
     settings.setValue(SER_CONFWARNINGS, configurationWarnings);
     settings.setValue(SER_RICHPRESENCE, richPresence);
     settings.setValue(SER_GAMEPADMOUSE, gamepadMouse);
+    for (int action = 0; action < GamepadHotkeys::ActionCount; ++action) {
+        settings.setValue(SER_GAMEPADHOTKEYS[action], m_GamepadHotkeys.buttons[action]);
+    }
     settings.setValue(SER_PACKETSIZE, packetSize);
     settings.setValue(SER_PYROWAVEPACE, pyroWavePaceMbps);
     settings.setValue(SER_DETECTNETBLOCKING, detectNetworkBlocking);

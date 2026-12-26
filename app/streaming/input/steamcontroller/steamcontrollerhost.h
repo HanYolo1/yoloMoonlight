@@ -13,18 +13,21 @@
 #pragma once
 
 #include "steamcontrollerlink.h"
+#include "../gamepadhotkeys.h"
 
 #include <memory>
 
 // SDL_USEREVENT codes for direct Steam Controller events handled by the streaming loop.
 #define SDL_CODE_STEAM_CONTROLLER_LINK 106
 #define SDL_CODE_STEAM_CONTROLLER_QUIT 107
+// data1 holds the GamepadHotkeys::Action. Disconnecting has its own code above.
+#define SDL_CODE_STEAM_CONTROLLER_HOTKEY 108
 
 class SteamControllerHost : public SteamControllerLink::Listener {
 public:
     enum EventKind { LinkConnected = 1, LinkDisconnected = 2 };
 
-    SteamControllerHost();
+    explicit SteamControllerHost(const GamepadHotkeys::Bindings& hotkeys = {});
     ~SteamControllerHost() override;
 
     // ----- main thread (SdlInputHandler) -----

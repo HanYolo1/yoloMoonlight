@@ -40,10 +40,22 @@ public:
 
     Q_INVOKABLE int getConnectedGamepads();
 
+    // Report the next button combination instead of navigating with it. The
+    // result arrives in buttonCaptureFinished() once every button is released.
+    Q_INVOKABLE void startButtonCapture();
+    Q_INVOKABLE void cancelButtonCapture();
+
+    // Names the physical buttons for a set of GamepadHotkeys::Button flags. The
+    // family and swap state are parameters so that QML bindings follow them.
+    Q_INVOKABLE static QString buttonNames(int buttons, const QString& family, bool swapFaceButtons);
+
 signals:
     void navigationStateChanged();
     void controllerConnected();
     void triggerPressed(int direction);
+    void buttonCaptureChanged(int buttons);
+    // 0 means that the capture was cancelled
+    void buttonCaptureFinished(int buttons);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -59,6 +71,8 @@ private:
                  QWindow* target = nullptr, bool autoRepeat = false);
 
     void releaseControllerKeys();
+    void captureButton(const SDL_ControllerButtonEvent& event);
+    void finishButtonCapture(int buttons);
     void suppressHeldTriggers();
 
     void updateTimerState();
@@ -75,6 +89,10 @@ private:
     bool m_FirstPoll;
     bool m_HasFocus;
     bool m_WindowVisible = false;
+    bool m_CapturingButtons = false;
+    SDL_JoystickID m_CaptureController = -1;
+    int m_CaptureHeld = 0;
+    int m_CaptureButtons = 0;
     Uint32 m_LastAxisNavigationEventTime;
     // Popups can change navigation mode during a button press. Its release
     // must still match the key and modifiers sent for that same press.

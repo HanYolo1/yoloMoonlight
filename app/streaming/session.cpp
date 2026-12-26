@@ -2708,6 +2708,9 @@ void Session::exec()
             case SDL_CODE_STEAM_CONTROLLER_LINK:
                 m_InputHandler->handleSteamControllerEvent(&event.user);
                 break;
+            case SDL_CODE_STEAM_CONTROLLER_HOTKEY:
+                m_InputHandler->performGamepadHotkey((int)(uintptr_t)event.user.data1);
+                break;
             case SDL_CODE_STEAM_CONTROLLER_QUIT:
                 goto DispatchDeferredCleanup;
             default:
