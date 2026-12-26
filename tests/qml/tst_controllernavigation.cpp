@@ -85,7 +85,8 @@ class ControllerNavigationTest : public QObject {
     static void polishItems(QQuickItem* item) {
         for (auto* child : item->childItems()) polishItems(child);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 3, 0)
-        item->ensurePolished();
+        // Since Qt 6.11, polishing a button box moves focus back to its default button
+        if (!item->inherits("QQuickDialogButtonBox")) item->ensurePolished();
 #endif
     }
     static void settleLayout(QQmlApplicationEngine& engine, QQuickWindow* root) {
@@ -2657,6 +2658,9 @@ ApplicationWindow {
         QStringList problems;
         const auto audit = [&](const QString& name) {
             settleLayout(engine, root);
+#if QT_VERSION < QT_VERSION_CHECK(6, 3, 0)
+            QTest::qWait(100); // settleLayout() can't lay items out, so let a frame do it
+#endif
             if (!capture.isEmpty()) { QTest::qWait(150); root->grabWindow().save(capture + "/tv-" + name + ".png"); }
             const std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {
                 if (!item->isVisible() || item->opacity() == 0) return;
@@ -2769,8 +2773,11 @@ ApplicationWindow {
         QVERIFY(details->property("contentY").toReal() + details->height() >= details->property("contentHeight").toReal() - 1);
         for (int i = 0; i < 12 && !play->hasActiveFocus(); ++i) press(SDL_CONTROLLER_BUTTON_DPAD_UP);
         QVERIFY(play->hasActiveFocus());
-        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
-        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        for (const QString& action : {QString("Quit game"), QString("Stream profile")}) {
+            press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            QVERIFY(root->activeFocusItem());
+            QCOMPARE(root->activeFocusItem()->property("text").toString(), action);
+        }
         press(SDL_CONTROLLER_BUTTON_A);
         auto* profile = root->findChild<QObject*>("gameStreamProfile");
         QTRY_VERIFY(profile && profile->property("opened").toBool());
