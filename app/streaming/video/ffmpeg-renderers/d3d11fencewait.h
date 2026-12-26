@@ -84,4 +84,44 @@ Result wait(uint64_t target, Clock&& clock, Poll&& poll, Wait&& waitEvent)
     }
     return finish(Status::Timeout, StopReason::IterationLimit, 100, clock());
 }
+
+// Decides whether a decode-ready wait that did not complete should reset the
+// renderer. A late decode is not a broken device. Resetting throws away the
+// decoder, requests an IDR frame and restarts the same backlog; on an AMD iGPU
+// decoding 4K AV1 that looped dozens of times a session, often after a single
+// frame ran past 50 ms. Give up only if the decoder stays late for more than
+// 120 frames in a row (six seconds or more), or makes no progress at all across
+// more than 10 waits in a row (half a second).
+class SlowDecodeTolerance {
+public:
+    static constexpr unsigned kMaxConsecutiveSlow = 120;
+    static constexpr unsigned kMaxConsecutiveStalled = 10;
+
+    void noteComplete() { m_Slow = m_Stalled = 0; }
+
+    // True if the frame was only late and the renderer should be kept.
+    bool keepRenderer(const Result& result)
+    {
+        if (timedOutAtDeadline(result)) {
+            ++m_Slow;
+            m_Stalled = timedOutWhileProgressing(result) ? 0 : m_Stalled + 1;
+            if (m_Slow <= kMaxConsecutiveSlow && m_Stalled <= kMaxConsecutiveStalled) {
+                ++m_Total;
+                return true;
+            }
+        }
+        noteComplete();
+        return false;
+    }
+
+    // Late waits tolerated by this renderer so far.
+    unsigned total() const { return m_Total; }
+    // Log the first late wait, then one in 120.
+    bool shouldLog() const { return m_Total % 120 == 1; }
+
+private:
+    unsigned m_Slow = 0;
+    unsigned m_Stalled = 0;
+    unsigned m_Total = 0;
+};
 }

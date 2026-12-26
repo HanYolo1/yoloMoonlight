@@ -383,6 +383,37 @@ int main()
         check(!D3D11FenceWait::timedOutAtDeadline(failed),
               "a failed native wait must still reset the renderer");
     }
+    {
+        using D3D11FenceWait::SlowDecodeTolerance;
+        using D3D11FenceWait::StopReason;
+        const D3D11FenceWait::Result stalled {D3D11FenceWait::Status::Timeout, 6, StopReason::Deadline, 50000, 50, 6};
+        const D3D11FenceWait::Result advancing {D3D11FenceWait::Status::Timeout, 6, StopReason::Deadline, 50000, 50, 5};
+        const D3D11FenceWait::Result failed {D3D11FenceWait::Status::WaitFailed, 6, StopReason::NativeWaitFailed, 0, 1, 6};
+        const D3D11FenceWait::Result removed {D3D11FenceWait::Status::DeviceRemoved, 0, StopReason::DeviceRemoved, 0, 0, 0};
+        const auto kept = [](SlowDecodeTolerance& tolerance, const D3D11FenceWait::Result& result, unsigned limit) {
+            unsigned count = 0;
+            while (count < limit && tolerance.keepRenderer(result)) ++count;
+            return count;
+        };
+
+        SlowDecodeTolerance tolerance;
+        check(tolerance.keepRenderer(stalled) && tolerance.shouldLog() && tolerance.total() == 1,
+              "one late frame must keep the renderer and be logged");
+        check(kept(tolerance, stalled, 1000) == SlowDecodeTolerance::kMaxConsecutiveStalled - 1,
+              "a decoder that makes no progress must still reset the renderer");
+        check(kept(tolerance, stalled, 1000) == SlowDecodeTolerance::kMaxConsecutiveStalled,
+              "a reset must start a fresh tolerance window");
+        check(kept(tolerance, advancing, 1000) == SlowDecodeTolerance::kMaxConsecutiveSlow,
+              "a decoder that stays late must eventually reset the renderer");
+
+        SlowDecodeTolerance recovering;
+        for (unsigned i = 0; i < 1000; ++i) {
+            check(recovering.keepRenderer(stalled), "isolated late frames must never add up to a reset");
+            recovering.noteComplete();
+        }
+        check(!recovering.keepRenderer(failed) && !recovering.keepRenderer(removed),
+              "a broken device must reset the renderer at once");
+    }
     check(D3D11FenceWait::wait(7, [] { return 0ULL; }, [] { return 6ULL; },
           [](unsigned) { return false; }).status == D3D11FenceWait::Status::WaitFailed,
           "native wait failures must propagate");
