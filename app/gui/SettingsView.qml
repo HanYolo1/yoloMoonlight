@@ -35,7 +35,7 @@ FocusScope {
     property var categoryNames: [qsTr("Video"), qsTr("Audio"), qsTr("Input & Controllers"), qsTr("Host"), qsTr("Interface"), qsTr("Diagnostics"), qsTr("Advanced"), qsTr("About")]
     property Item hoverRow
     function choosePresentation() {
-        desktopPreferences = Style.useDesktopSettings(SystemProperties, SdlGamepadKeyNavigation)
+        desktopPreferences = Style.useDesktopSettings(SystemProperties, SdlGamepadKeyNavigation, settingsShell.Window.window)
     }
     function buildSearchCatalog() {
         // Sample the live controls in one pass before painting. Category is
@@ -178,6 +178,10 @@ FocusScope {
             if (items.length) focusRow(items[Math.max(0, Math.min(index, items.length - 1))])
             else focusCategories()
         })
+    }
+    function openWebPage(url) {
+        if (typeof window !== "undefined" && typeof window.openWebPage === "function") window.openWebPage(url)
+        else Qt.openUrlExternally(url)
     }
     function openValueEditor(row, control, range) { valueEditor.openFor(row, control, range) }
     function optionsAction() { if (optionsAvailable) showHelp(activeRow) }
@@ -473,12 +477,7 @@ FocusScope {
     contentWidth: settingsColumn1.width > settingsColumn2.width ? settingsColumn1.width : settingsColumn2.width
     contentHeight: (settingsShell.category === 7 ? aboutColumn.height : settingsColumn1.height + settingsColumn2.height) + Style.px(24, settingsShell.Window.window)
 
-    ScrollBar.vertical: ScrollBar {
-        anchors {
-            left: parent.right
-            leftMargin: -10
-        }
-    }
+    ScrollBar.vertical: ConsoleScrollBar { }
 
     function isChildOfFlickable(item) {
         while (item) {
@@ -773,12 +772,13 @@ FocusScope {
                             }
 
                             ColumnLayout {
+                                spacing: Style.px(16, settingsShell.Window.window)
                                 ConsoleText {
                     role: "secondary"
                                     text: qsTr("Custom resolutions are not officially supported by GeForce Experience, so it will not set your host display resolution. You will need to set it manually while in game.") + "\n\n" +
-                                          qsTr("Resolutions that are not supported by your client or host PC may cause streaming errors.") + "\n"
+                                          qsTr("Resolutions that are not supported by your client or host PC may cause streaming errors.")
                                     wrapMode: Label.WordWrap
-                                    Layout.maximumWidth: Style.px(300, settingsShell.Window.window)
+                                    Layout.maximumWidth: Style.px(480, settingsShell.Window.window)
                                 }
 
                                 ConsoleText {
@@ -787,6 +787,7 @@ FocusScope {
                                 }
 
                                 RowLayout {
+                                    spacing: Style.px(12, settingsShell.Window.window)
                                     ConsoleTextField {
                                         id: widthField
                                         maximumLength: 5
@@ -936,12 +937,14 @@ FocusScope {
                             }
 
                             ColumnLayout {
+                                spacing: Style.px(16, settingsShell.Window.window)
                                 ConsoleText {
                                     text: qsTr("Enter a custom frame rate:")
                                     font.bold: true
                                 }
 
                                 RowLayout {
+                                    spacing: Style.px(12, settingsShell.Window.window)
                                     ConsoleTextField {
                                         id: fpsField
                                         maximumLength: 4
@@ -1875,6 +1878,7 @@ FocusScope {
                     objectName: "uiFullscreenButton"
                     visible: SystemProperties.hasDesktopEnvironment
                     text: settingsShell.Window.window && settingsShell.Window.window.visibility === Window.FullScreen ? qsTr("Exit fullscreen") : qsTr("Enter fullscreen")
+                    textOnly: true
                     textAlignment: Text.AlignLeft
                     onClicked: settingsShell.Window.window.toggleUiFullscreen()
                 }
@@ -2937,11 +2941,11 @@ FocusScope {
         width: settingsPage.width; spacing: Style.px(16, settingsShell.Window.window)
         ConsoleText { role: "heading"; text: qsTr("About Moonlight") }
         ConsoleText { role: "secondary"; text: qsTr("Version %1").arg(SystemProperties.versionString) }
-        ConsoleListRow { text: qsTr("Setup guide"); onClicked: Qt.openUrlExternally("https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide"); visible: SystemProperties.hasBrowser }
-        ConsoleListRow { text: qsTr("Community"); onClicked: Qt.openUrlExternally("https://moonlight-stream.org/discord"); visible: SystemProperties.hasBrowser }
+        ConsoleListRow { text: qsTr("Setup guide"); onClicked: settingsShell.openWebPage("https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide"); visible: SystemProperties.hasBrowser }
+        ConsoleListRow { text: qsTr("Community"); onClicked: settingsShell.openWebPage("https://moonlight-stream.org/discord"); visible: SystemProperties.hasBrowser }
         ConsoleListRow {
             text: typeof updateButton !== "undefined" && updateButton.available ? qsTr("Download update %1").arg(updateButton.updateVersion) : qsTr("Check for updates")
-            onClicked: { if (typeof updateButton !== "undefined" && updateButton.available) Qt.openUrlExternally(updateButton.browserUrl); else AutoUpdateChecker.start() }
+            onClicked: { if (typeof updateButton !== "undefined" && updateButton.available) settingsShell.openWebPage(updateButton.browserUrl); else AutoUpdateChecker.start() }
             visible: SystemProperties.hasBrowser
         }
         ConsoleListRow {
@@ -2983,7 +2987,7 @@ FocusScope {
         height: Style.px(112, settingsShell.Window.window)
         anchors.bottom: parent.bottom
         color: Style.background
-        Rectangle { width: parent.width; height: 1; color: Style.outline }
+        Rectangle { width: parent.width; height: Style.px(1, settingsShell.Window.window); color: Style.outline }
         Flickable {
             id: helpViewport
             anchors.fill: parent; anchors.margins: Style.px(16, settingsShell.Window.window)

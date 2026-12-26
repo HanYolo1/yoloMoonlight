@@ -6,10 +6,13 @@
 #include <cstring>
 #include <algorithm>
 #include <array>
+#include <unordered_map>
 
 using namespace Overlay;
 
 namespace {
+constexpr int baseFontSize(OverlayType type) { return type == OverlayDebug ? 20 : 36; }
+
 // Keep every row and graph lane, shrinking the complete CPU surface only when
 // needed. This leaves graph-only and already-fitting overlays at native size.
 SDL_Surface* fitToOutput(SDL_Surface* surface, int width, int height)
@@ -32,6 +35,44 @@ SDL_Surface* fitToOutput(SDL_Surface* surface, int width, int height)
     }
     SDL_FreeSurface(surface);
     return fitted;
+}
+
+// Overlays are drawn in SDR colors. An HDR10 target reads the same values as PQ,
+// where full white means 10,000 nits, so text would glare at the display's peak
+// brightness. Re-encode them with white at the usual 203 nits for HDR graphics.
+void convertToHdr10(SDL_Surface* surface)
+{
+    if (!surface || surface->format->format != SDL_PIXELFORMAT_ARGB8888) return;
+    const auto convert = [](Uint32 pixel) {
+        const auto linear = [](Uint32 value) {
+            const double v = (value & 0xFF) / 255.0;
+            return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+        };
+        const auto pq = [](double value) {
+            const double p = std::pow(value * 203.0 / 10000.0, 0.1593017578125);
+            return Uint32(std::lround(255 * std::pow((0.8359375 + 18.8515625 * p) / (1 + 18.6875 * p), 78.84375)));
+        };
+        const double r = linear(pixel >> 16), g = linear(pixel >> 8), b = linear(pixel);
+        return (pixel & 0xFF000000) |
+            pq(0.6274 * r + 0.3293 * g + 0.0433 * b) << 16 |
+            pq(0.0691 * r + 0.9195 * g + 0.0114 * b) << 8 |
+            pq(0.0164 * r + 0.0880 * g + 0.8956 * b);
+    };
+    // Text and graphs use few colors, mostly in runs that differ only in alpha.
+    std::unordered_map<Uint32, Uint32> colors;
+    Uint32 last = 0, lastConverted = convert(0);
+    for (int y = 0; y < surface->h; ++y) {
+        auto* row = reinterpret_cast<Uint32*>(static_cast<Uint8*>(surface->pixels) + y * surface->pitch);
+        for (int x = 0; x < surface->w; ++x) {
+            const Uint32 color = row[x] & 0x00FFFFFF;
+            if (color != last) {
+                const auto found = colors.find(color);
+                lastConverted = found != colors.end() ? found->second : (colors[color] = convert(color));
+                last = color;
+            }
+            row[x] = (row[x] & 0xFF000000) | lastConverted;
+        }
+    }
 }
 
 // Wrap both masks with the same unoutlined font so long rows retain their
@@ -412,10 +453,10 @@ OverlayManager::OverlayManager() :
     m_FontData(Path::readDataFile("ModeSeven.ttf"))
 {
     m_Overlays[OverlayType::OverlayDebug].color = {0xD4, 0xFF, 0x00, 0xFF};
-    m_Overlays[OverlayType::OverlayDebug].fontSize = 20;
+    m_Overlays[OverlayType::OverlayDebug].fontSize = baseFontSize(OverlayDebug);
 
-    m_Overlays[OverlayType::OverlayStatusUpdate].color = {0xCC, 0x00, 0x00, 0xFF};
-    m_Overlays[OverlayType::OverlayStatusUpdate].fontSize = 36;
+    m_Overlays[OverlayType::OverlayStatusUpdate].color = {0xFF, 0x60, 0x50, 0xFF};
+    m_Overlays[OverlayType::OverlayStatusUpdate].fontSize = baseFontSize(OverlayStatusUpdate);
 
     // While TTF will usually not be initialized here, it is valid for that not to
     // be the case, since Session destruction is deferred and could overlap with
@@ -581,17 +622,37 @@ int OverlayManager::getOverlayFontSize(OverlayType type)
 void OverlayManager::setOutputSize(int width, int height)
 {
     if (width <= 0 || height <= 0) return;
-    const int fontSize = std::max(width, height) >= 3840 && std::min(width, height) >= 2160 ? 26 : 20;
+    // Keep text the same size on screen above 1080p. A 4K TV is watched from as
+    // far away as a 1080p one, so a fixed pixel size would be half as tall.
+    const double scale = std::clamp(std::min(width, height) / 1080.0, 1.0, 4.0);
     {
         std::lock_guard<std::mutex> lock(m_StateLock);
-        auto& stats = m_Overlays[OverlayDebug];
-        if (stats.fontSize == fontSize && stats.outputWidth == width && stats.outputHeight == height) return;
-        stats.fontSize = fontSize;
-        stats.outputWidth = width;
-        stats.outputHeight = height;
-        ++stats.revision;
-        stats.dirty = true;
-        stats.queued = std::chrono::steady_clock::now();
+        for (int type = 0; type < OverlayMax; ++type) {
+            auto& overlay = m_Overlays[type];
+            const int fontSize = int(std::lround(baseFontSize(OverlayType(type)) * scale));
+            if (overlay.fontSize == fontSize && overlay.outputWidth == width && overlay.outputHeight == height) continue;
+            overlay.fontSize = fontSize;
+            overlay.outputWidth = width;
+            overlay.outputHeight = height;
+            ++overlay.revision;
+            overlay.dirty = true;
+            overlay.queued = std::chrono::steady_clock::now();
+        }
+    }
+    m_WorkReady.notify_one();
+}
+
+void OverlayManager::setHdrOutput(bool enabled)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_StateLock);
+        if (m_HdrOutput == enabled) return;
+        m_HdrOutput = enabled;
+        for (auto& overlay : m_Overlays) {
+            ++overlay.revision;
+            overlay.dirty = true;
+            overlay.queued = std::chrono::steady_clock::now();
+        }
     }
     m_WorkReady.notify_one();
 }
@@ -637,6 +698,7 @@ void OverlayManager::setOverlayRenderer(IOverlayRenderer* renderer)
         std::lock_guard<std::mutex> stateLock(m_StateLock);
         m_Renderer = renderer;
         m_HaveRenderer = renderer != nullptr;
+        m_HdrOutput = false; // Until the new renderer says otherwise
         for (auto& overlay : m_Overlays) {
             ++overlay.revision;
             overlay.dirty = m_HaveRenderer;
@@ -656,7 +718,7 @@ void OverlayManager::run()
     for (;;) {
         OverlayType type;
         char text[1024];
-        bool enabled, drawText;
+        bool enabled, drawText, hdr;
         int fontSize, outputWidth, outputHeight;
         std::shared_ptr<const TimingGraphSnapshot> graph;
         uint64_t revision;
@@ -683,6 +745,7 @@ void OverlayManager::run()
             outputWidth = overlay.outputWidth;
             outputHeight = overlay.outputHeight;
             revision = overlay.revision;
+            hdr = m_HdrOutput;
             queued = overlay.queued;
             SDL_memcpy(text, overlay.text, sizeof(text));
             if (type == OverlayDebug && m_TimingGraphEnabled) graph = m_TimingGraph;
@@ -699,7 +762,7 @@ void OverlayManager::run()
                 overlay.font = resized;
                 rasterFontSizes[type] = fontSize;
             }
-            const double scale = type == OverlayDebug ? fontSize / 20.0 : 1.0;
+            const double scale = fontSize / double(baseFontSize(type));
             if (drawText) {
                 if (overlay.font) {
                     surface = type == OverlayDebug ? renderStatsText(overlay.font, text, overlay.color, scale) :
@@ -710,7 +773,8 @@ void OverlayManager::run()
             }
             if (drawGraph && overlay.font) surface = composeTimingGraph(overlay.font, surface, *graph, scale);
         }
-        if (type == OverlayDebug) surface = fitToOutput(surface, outputWidth, outputHeight);
+        surface = fitToOutput(surface, outputWidth, outputHeight);
+        if (hdr) convertToHdr10(surface);
         const auto rasterized = Clock::now();
         std::lock_guard<std::mutex> rendererLock(m_RendererLock);
         bool publish;

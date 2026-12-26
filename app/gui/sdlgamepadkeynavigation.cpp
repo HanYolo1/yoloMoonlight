@@ -4,6 +4,8 @@
 #include <QGuiApplication>
 #include <QWindow>
 
+#include <algorithm>
+
 #if defined(Q_OS_WIN) && QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QtCore/qt_windows.h>
 #include <private/qguiapplication_p.h>
@@ -27,11 +29,14 @@ SdlGamepadKeyNavigation::SdlGamepadKeyNavigation(StreamingPreferences* prefs)
     QCoreApplication::instance()->installEventFilter(this);
     m_PollingTimer = new QTimer(this);
     connect(m_PollingTimer, &QTimer::timeout, this, &SdlGamepadKeyNavigation::onPollingTimerFired);
+    m_CancelTimer = new QTimer(this);
+    connect(m_CancelTimer, &QTimer::timeout, this, &SdlGamepadKeyNavigation::onCancelTimerFired);
 }
 
 SdlGamepadKeyNavigation::~SdlGamepadKeyNavigation()
 {
     QCoreApplication::instance()->removeEventFilter(this);
+    stopCancelWatch();
     disable();
 }
 
@@ -40,6 +45,8 @@ void SdlGamepadKeyNavigation::enable()
     if (m_Enabled) {
         return;
     }
+
+    stopCancelWatch();
 
     // We have to initialize and uninitialize this in enable()/disable()
     // because we need to get out of the way of the Session class. If it
@@ -107,6 +114,88 @@ void SdlGamepadKeyNavigation::disable()
 
     SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
     emit navigationStateChanged();
+}
+
+void SdlGamepadKeyNavigation::startCancelWatch()
+{
+    if (m_Enabled || m_WatchingCancel) {
+        return;
+    }
+
+    // Before the session starts, nobody has loaded the controller mappings yet
+    const bool needMappings = !SDL_WasInit(SDL_INIT_GAMECONTROLLER);
+
+    // Hold our own reference, so that our controllers stay valid if the session
+    // drops its reference before we hear that the connection failed.
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) failed: %s",
+                     SDL_GetError());
+        return;
+    }
+    if (needMappings) {
+        MappingManager mappingManager;
+        mappingManager.applyMappings();
+    }
+
+    m_WatchingCancel = true;
+    m_CancelTimer->start(50);
+}
+
+void SdlGamepadKeyNavigation::stopCancelWatch()
+{
+    if (!m_WatchingCancel) {
+        return;
+    }
+
+    m_WatchingCancel = false;
+    m_CancelTimer->stop();
+    for (const auto& entry : std::as_const(m_CancelControllers)) {
+        SDL_GameControllerClose(entry.controller);
+    }
+    m_CancelControllers.clear();
+    SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
+}
+
+void SdlGamepadKeyNavigation::onCancelTimerFired()
+{
+    SDL_JoystickUpdate();
+
+    // Updating queues input that the session would otherwise replay to the host
+    // once it is connected. Arrivals and removals stay queued for the session.
+    SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_JOYBUTTONUP);
+    SDL_FlushEvents(SDL_CONTROLLERAXISMOTION, SDL_CONTROLLERBUTTONUP);
+
+    for (int i = m_CancelControllers.size() - 1; i >= 0; --i) {
+        if (!SDL_GameControllerGetAttached(m_CancelControllers[i].controller)) {
+            SDL_GameControllerClose(m_CancelControllers.takeAt(i).controller);
+        }
+    }
+    const int numJoysticks = SDL_NumJoysticks();
+    for (int i = 0; i < numJoysticks; i++) {
+        const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
+        const bool known = std::any_of(m_CancelControllers.cbegin(), m_CancelControllers.cend(), [id](const CancelController& entry) {
+            return SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(entry.controller)) == id;
+        });
+        if (known || !SDL_IsGameController(i)) continue;
+        if (auto* controller = SDL_GameControllerOpen(i)) {
+            m_CancelControllers.append({controller, false, false});
+        }
+    }
+
+    const auto button = m_Prefs->swapFaceButtons ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_B;
+    bool pressed = false;
+    for (auto& entry : m_CancelControllers) {
+        const bool held = SDL_GameControllerGetButton(entry.controller, button);
+        pressed |= held && !entry.held && entry.polled;
+        entry.held = held;
+        entry.polled = true;
+    }
+
+    // Emit last: the receiver can stop the watch
+    if (pressed && m_HasFocus) {
+        emit cancelPressed();
+    }
 }
 
 void SdlGamepadKeyNavigation::notifyWindowFocus(bool hasFocus, bool visible)

@@ -13,6 +13,20 @@ TextField {
     property bool addressInput: false
     font.family: "Inter"
     font.pixelSize: Style.typeSize("body", Window.window)
+    color: Style.text
+    placeholderTextColor: Style.caption
+    implicitWidth: Style.px(160, Window.window)
+    implicitHeight: Style.px(48, Window.window)
+    leftPadding: Style.px(16, Window.window); rightPadding: leftPadding
+    topPadding: 0; bottomPadding: 0
+    verticalAlignment: TextInput.AlignVCenter
+    background: Rectangle {
+        color: Style.background
+        radius: Style.px(6, field.Window.window)
+        border.width: Style.px(1, field.Window.window)
+        border.color: field.activeFocus ? Style.text : Style.disabled
+        ConsoleFocus { focused: field.activeFocus; radius: parent.radius }
+    }
     property bool controllerEditing: SdlGamepadKeyNavigation.inputMethod === "controller"
     function openKeyboard() { Keyboard.openFor(field, Window.window, addressInput || (inputMethodHints & (Qt.ImhDigitsOnly | Qt.ImhFormattedNumbersOnly)) !== 0, null) }
     Keys.onPressed: function(event) {

@@ -34,6 +34,7 @@ public:
             width = surface ? surface->w : 0;
             bottomTransparent = false;
             statsInk = statsShadow = 0;
+            brightest = 0;
             colors = {};
             rowColors = {};
             minInkY.fill(std::numeric_limits<int>::max()); maxInkY.fill(-1);
@@ -59,6 +60,7 @@ public:
                 for (int y = 0; y < surface->h; ++y) {
                     const auto row = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(surface->pixels) + y * surface->pitch);
                     for (int x = 0; x < surface->w; ++x) {
+                        if (row[x] >> 24) brightest = std::max({brightest, row[x] >> 16 & 0xFF, row[x] >> 8 & 0xFF, row[x] & 0xFF});
                         statsInk += row[x] == SDL_MapRGBA(surface->format, 212, 255, 0, 255);
                         statsShadow += row[x] == SDL_MapRGBA(surface->format, 0, 0, 0, 255);
                         for (size_t k = 0; k < palette.size(); ++k) {
@@ -116,6 +118,7 @@ public:
     std::condition_variable ready;
     bool block = false, entered = false, bottomTransparent = false;
     unsigned calls = 0, statusCalls = 0, statsInk = 0, statsShadow = 0;
+    Uint32 brightest = 0;
     std::string last;
     int height = 0, width = 0;
     std::array<unsigned, 10> colors{};
@@ -168,6 +171,28 @@ static void testHiddenUpdatePreservesConsumedHide()
         assert(presenter.height == 0 && presenter.width == 0);
     }
     assert(!manager.isOverlayEnabled(OverlayDebug));
+    manager.setOverlayRenderer(nullptr);
+}
+
+static void testHdrOutputLimitsBrightness()
+{
+    OverlayManager manager;
+    Presenter presenter(manager);
+    manager.setOverlayRenderer(&presenter);
+    manager.updateOverlayText(OverlayDebug, "HDR");
+    manager.setOverlayState(OverlayDebug, true);
+    const auto awaitBrightness = [&](Uint32 low, Uint32 high) {
+        std::unique_lock<std::mutex> guard(presenter.lock);
+        assert(presenter.ready.wait_for(guard, 3s, [&] {
+            return presenter.brightest >= low && presenter.brightest <= high;
+        }));
+    };
+    awaitBrightness(255, 255);
+    // 203 nits is 58% in PQ (148 of 255). A raw 255 would ask for 10,000 nits.
+    manager.setHdrOutput(true);
+    awaitBrightness(135, 148);
+    manager.setHdrOutput(false);
+    awaitBrightness(255, 255);
     manager.setOverlayRenderer(nullptr);
 }
 
@@ -1019,6 +1044,7 @@ int main(int argc, char** argv)
     QCoreApplication app(argc, argv);
     assert(argc == 2 && QDir::setCurrent(argv[1])); // Directory containing ModeSeven.ttf.
     assert(SDL_Init(SDL_INIT_TIMER) == 0);
+    testHdrOutputLimitsBrightness();
     testHiddenUpdatePreservesConsumedHide();
     const auto graph = testTimingGraph();
     {
@@ -1062,7 +1088,7 @@ int main(int argc, char** argv)
         assert(manager.getOverlayText(OverlayStatusUpdate) == "network loss");
         manager.setStatusMessage(StatusSource::Network, "");
         const auto statusColor = manager.getOverlayColor(OverlayStatusUpdate);
-        assert(statusColor.r > 0 && statusColor.g == 0 && statusColor.b == 0);
+        assert(statusColor.r > 0 && statusColor.r > 2 * statusColor.g && statusColor.r > 2 * statusColor.b);
         assert(!manager.isOverlayEnabled(OverlayStatusUpdate));
         Presenter old(manager), replacement(manager);
         manager.setOverlayRenderer(&old);
@@ -1179,12 +1205,12 @@ int main(int argc, char** argv)
         const auto preview = qEnvironmentVariable("MOONLIGHT_OVERLAY_TEST_PREVIEW");
         if (!preview.isEmpty()) qputenv("MOONLIGHT_OVERLAY_TEST_PREVIEW", qPrintable(preview + ".4k.bmp"));
         manager.setOutputSize(3840, 2160);
-        replacement.awaitSize(int(std::lround(normalWidth * 1.3)));
+        replacement.awaitSize(int(std::lround(normalWidth * 2)));
         {
             std::lock_guard<std::mutex> guard(replacement.lock);
-            assert(manager.getOverlayFontSize(OverlayDebug) == 26);
-            assert(manager.getOverlayFontSize(OverlayStatusUpdate) == 36);
-            assert(std::abs(replacement.height - normalHeight * 1.3) < 4);
+            assert(manager.getOverlayFontSize(OverlayDebug) == 40);
+            assert(manager.getOverlayFontSize(OverlayStatusUpdate) == 72);
+            assert(std::abs(replacement.height - normalHeight * 2) < 6);
         }
         // Capture the lanes at both output sizes.
         qunsetenv("MOONLIGHT_OVERLAY_TEST_PREVIEW");
@@ -1292,7 +1318,7 @@ int main(int argc, char** argv)
                 assert(replacement.width <= width && replacement.height <= height);
                 if (!graphOnly) assert(replacement.bottomTransparent && replacement.statsInk > 0 && replacement.statsShadow > 0);
                 const int baseHeight = TimingGraphLayout::Height + TimingGraphLayout::DiagnosticsHeight;
-                const int graphHeight = fourK ? int(std::lround(baseHeight * 1.3)) : baseHeight;
+                const int graphHeight = fourK ? int(std::lround(baseHeight * 2)) : baseHeight;
                 if (graphOnly) assert(replacement.height == graphHeight);
                 else assert(replacement.height > graphHeight);
             }

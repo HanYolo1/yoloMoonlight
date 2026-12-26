@@ -8,7 +8,7 @@ Rectangle {
     anchors.fill: parent
     anchors.margins: Style.px(2, Window.window)
     color: "transparent"
-    border.width: Style.px(2, Window.window)
+    border.width: Style.px(3, Window.window)
     border.color: Style.accent
     visible: focused && SdlGamepadKeyNavigation.inputMethod !== "mouse" && SdlGamepadKeyNavigation.inputMethod !== "touch"
 }

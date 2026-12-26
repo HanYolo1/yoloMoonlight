@@ -58,6 +58,8 @@ NavigableDialog {
             id: dialogSpinner
             visible: false
             running: visible
+            Layout.preferredWidth: Style.px(48, dialog.hostWindow)
+            Layout.preferredHeight: Layout.preferredWidth
         }
 
         Image {
@@ -67,8 +69,8 @@ NavigableDialog {
                         "qrc:/res/baseline-error_outline-24px.svg"
             sourceSize {
                 // The icon should be square so use the height as the width too
-                width: 50
-                height: 50
+                width: Style.px(48, dialog.hostWindow)
+                height: Style.px(48, dialog.hostWindow)
             }
             visible: false
         }
@@ -121,6 +123,11 @@ NavigableDialog {
         }
 
         onHelpRequested: {
+            // Keep this message open below the web address, which has to be read first
+            if (hostWindow && typeof hostWindow.openWebPage === "function" && hostWindow.controllerInput) {
+                hostWindow.openWebPage(helpUrl)
+                return
+            }
             Qt.openUrlExternally(helpUrl)
             close()
         }

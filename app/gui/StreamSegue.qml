@@ -53,6 +53,7 @@ Item {
         // Disabling a focused Cancel button would hand keys to the StackView.
         forceActiveFocus()
         cancelling = true
+        SdlGamepadKeyNavigation.stopCancelWatch()
         startSessionTimer.stop()
         launchWarningText = ""
         stageText = qsTr("Cancelling…")
@@ -73,7 +74,16 @@ Item {
     function startSession() {
         if (sessionStarted) return
         sessionStarted = true
+
+        // The session has to be the first to open the controllers
+        SdlGamepadKeyNavigation.stopCancelWatch()
         session.start()
+        if (!cancelling) SdlGamepadKeyNavigation.startCancelWatch()
+    }
+
+    Connections {
+        target: SdlGamepadKeyNavigation
+        function onCancelPressed() { segue.cancelLaunch() }
     }
 
     function finishLaunchPreflight(overlayOff) {
@@ -107,6 +117,8 @@ Item {
 
     function stageFailed(stage, errorCode, failingPorts)
     {
+        SdlGamepadKeyNavigation.stopCancelWatch()
+
         // Display the error dialog after Session::exec() returns
         streamSegueErrorDialog.text = qsTr("Starting %1 failed: Error %2").arg(stage).arg(errorCode)
 
@@ -117,6 +129,7 @@ Item {
 
     function connectionStarted()
     {
+        SdlGamepadKeyNavigation.stopCancelWatch()
         if (cancelling) return
 
         startSessionTimer.stop()
@@ -132,6 +145,8 @@ Item {
 
     function displayLaunchError(text)
     {
+        SdlGamepadKeyNavigation.stopCancelWatch()
+
         // Display the error dialog after Session::exec() returns
         streamSegueErrorDialog.text = text
         console.error(text)
@@ -292,6 +307,7 @@ Item {
                 return;
             }
             segue.sessionInitialized = true
+            SdlGamepadKeyNavigation.startCancelWatch()
 
             const warnings = session.launchWarnings
             for (var i = 0; i < warnings.length; i++) {
@@ -338,6 +354,20 @@ Item {
         // alone so a repeated Enter from the library can't cancel the launch.
         onVisibleChanged: if (visible && segue.dockVrrPending) forceActiveFocus()
         text: qsTr("Cancel")
+        // The button works from anywhere on the page, so name it instead of showing focus
+        contentItem: Row {
+            spacing: Style.px(8, window)
+            ConsoleGlyph {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: window.controllerInput
+                key: window.controllerLabel("back"); gamepad: true
+            }
+            ConsoleText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: cancelButton.text
+                color: cancelButton.enabled ? Style.text : Style.disabled
+            }
+        }
         onClicked: segue.cancelLaunch()
     }
 }

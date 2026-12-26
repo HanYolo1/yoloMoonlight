@@ -4,6 +4,7 @@
         <file>gui/ConsoleText.qml</file>
         <file>gui/ConsoleFocus.qml</file>
         <file>gui/ConsoleGlyph.qml</file>
+        <file>gui/ConsoleScrollBar.qml</file>
         <file>gui/ConsoleSettingsSection.qml</file>
         <file>gui/ConsoleSettingRow.qml</file>
         <file>gui/ConsoleListRow.qml</file>

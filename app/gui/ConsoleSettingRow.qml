@@ -55,6 +55,6 @@ Item {
     }
     Item { id: editorHolder; width: row.desktop ? Math.min(250, row.width * 0.38) : Math.min(Style.px(280, row.Window.window), Math.round(row.width * 0.43)); x: row.width - width - Style.px(16, row.Window.window); y: (row.height - (row.editor ? row.editor.implicitHeight : 0)) / 2; height: row.editor ? row.editor.implicitHeight : 0 }
     MouseArea { width: editorHolder.x; height: row.desktop ? (row.labelItem ? row.labelItem.implicitHeight + 8 : 24) : parent.height; enabled: !row.editor || row.editor.enabled; onClicked: { row.forceActiveFocus(); row.activateSetting() } }
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Style.outline }
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Style.px(1, row.Window.window); color: Style.outline }
     ConsoleFocus { focused: row.rowFocused; radius: Style.px(6, row.Window.window) }
 }
