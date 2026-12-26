@@ -1,5 +1,7 @@
 import QtQuick 2.0
 import QtQuick.Controls 2.2
+import QtQuick.Window 2.2
+import "ConsoleStyle.js" as Style
 import "PopupFocus.js" as PopupFocus
 
 import ComputerManager 1.0
@@ -49,18 +51,20 @@ Item {
 
     Row {
         anchors.centerIn: parent
-        spacing: 5
+        spacing: Style.px(16, Window.window)
         id: stageIndicator
 
         BusyIndicator {
             id: stageSpinner
             running: visible
+            width: Style.px(48, Window.window); height: width
         }
 
-        Label {
+        ConsoleText {
             id: stageLabel
-            height: stageSpinner.height
-            font.pointSize: 20
+            height: Math.max(implicitHeight, stageSpinner.height)
+            role: "heading"
+            width: Math.min(implicitWidth, Window.window ? Window.window.width * 0.8 : implicitWidth)
             verticalAlignment: Text.AlignVCenter
 
             wrapMode: Text.Wrap

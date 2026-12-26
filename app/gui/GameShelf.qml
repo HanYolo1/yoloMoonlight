@@ -23,6 +23,8 @@ GridView {
     readonly property real rowCoverHeight: Math.max(1, height - 2 * coverInset - titleHeight - titleGap)
     readonly property real coverWidth: Math.max(1, cellWidth - spacing)
     readonly property real coverHeight: wrapGames ? Math.round(coverWidth / 0.72) : rowCoverHeight
+    // Decode covers at the size they are drawn, so they stay sharp on a 4K TV.
+    readonly property int artworkHeight: Math.max(507, Math.ceil(coverHeight * Screen.devicePixelRatio))
     signal selectionChanged()
     signal moveUp()
     signal moveDown()
@@ -105,11 +107,11 @@ GridView {
             x: 0; y: shelf.coverInset
             height: shelf.coverHeight; width: shelf.coverWidth
             color: Style.surface
-            border.width: 1; border.color: Style.outline
+            border.width: Style.px(1, shelf.Window.window); border.color: Style.outline
             Image {
                 anchors.fill: parent
                 source: Style.placeholder(model.boxart) ? "" : model.boxart
-                sourceSize.width: 365; sourceSize.height: 507
+                sourceSize.width: Math.round(shelf.artworkHeight * 0.72); sourceSize.height: shelf.artworkHeight
                 fillMode: shelf.showTitles ? Image.PreserveAspectFit : Image.PreserveAspectCrop
                 asynchronous: true
             }
@@ -148,7 +150,7 @@ GridView {
             }
             Rectangle {
                 anchors.fill: parent; color: "transparent"
-                border.width: 1; border.color: cover.current ? Style.text : Style.muted
+                border.width: Style.px(1, shelf.Window.window); border.color: cover.current ? Style.text : Style.muted
                 visible: shelf.showTitles && (cover.current || cardMouse.containsMouse)
             }
             ConsoleFocus { focused: cover.selected }

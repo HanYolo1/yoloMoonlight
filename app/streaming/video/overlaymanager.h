@@ -74,6 +74,8 @@ public:
     SDL_Color getOverlayColor(OverlayType type);
     int getOverlayFontSize(OverlayType type);
     void setOutputSize(int width, int height);
+    // For renderers that draw overlays straight into an HDR10 (PQ, BT.2020) target.
+    void setHdrOutput(bool enabled);
     SDL_Surface* getUpdatedOverlaySurface(OverlayType type);
 
     void setOverlayRenderer(IOverlayRenderer* renderer);
@@ -100,6 +102,7 @@ private:
     QByteArray m_FontData;
     std::shared_ptr<const TimingGraphSnapshot> m_TimingGraph;
     bool m_StatsEnabled = false, m_TimingGraphEnabled = false;
+    bool m_HdrOutput = false;
     std::mutex m_StateLock;
     std::string m_StatusMessages[static_cast<int>(StatusSource::Count)];
     std::condition_variable m_WorkReady;

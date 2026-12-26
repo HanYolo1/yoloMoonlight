@@ -116,7 +116,7 @@ CenteredGridView {
             y: pcGrid.cardY; text: qsTr("+ Add PC"); textOnly: true
             background: Rectangle {
                 color: addPcTile.focusVisible || addPcTile.hovered ? Style.control : Style.surface
-                radius: Style.px(6, pcGrid.Window.window); border.width: 1; border.color: Style.outline
+                radius: Style.px(6, pcGrid.Window.window); border.width: Style.px(1, pcGrid.Window.window); border.color: Style.outline
                 ConsoleFocus { focused: addPcTile.activeFocus; radius: parent.radius }
             }
             Keys.onMenuPressed: { }
@@ -234,7 +234,7 @@ CenteredGridView {
             width: Style.px(296, pcGrid.Window.window); height: Style.px(176, pcGrid.Window.window)
             radius: Style.px(6, pcGrid.Window.window)
             color: pcTile.hovered ? Style.control : Style.surface
-            border.width: 1
+            border.width: Style.px(1, pcGrid.Window.window)
             border.color: pcGrid.currentIndex === index && !pcGrid.addingPc ? Style.muted : Style.outline
             Row {
                 x: Style.px(24, pcGrid.Window.window); y: Style.px(24, pcGrid.Window.window); spacing: Style.px(8, pcGrid.Window.window)
@@ -279,9 +279,12 @@ CenteredGridView {
                 // Finish restoring focus before a click can navigate to the library.
                 exit: Transition { }
                 MenuItem {
+                    id: statusItem
                     text: qsTr("PC Status: %1").arg(model.online ? qsTr("Online") : qsTr("Offline"))
-                    font.bold: true
                     enabled: false
+                    implicitHeight: Style.px(48, pcGrid.Window.window)
+                    leftPadding: Style.px(16, pcGrid.Window.window)
+                    contentItem: ConsoleText { role: "secondary"; text: statusItem.text; verticalAlignment: Text.AlignVCenter }
                 }
                 NavigableMenuItem {
                     text: qsTr("View All Apps")
@@ -488,7 +491,8 @@ CenteredGridView {
         }
 
         ColumnLayout {
-            Label {
+            spacing: Style.px(16, renamePcDialog.hostWindow)
+            ConsoleText {
                 text: renamePcDialog.label
                 font.bold: true
             }

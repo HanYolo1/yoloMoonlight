@@ -37,8 +37,12 @@ ApplicationWindow {
     Material.foreground: Style.text
     readonly property bool toolbarFocused: homeButton.activeFocus || pcsButton.activeFocus || settingsButton.activeFocus
     readonly property bool controllerInput: SdlGamepadKeyNavigation.inputMethod === "controller"
+    // Keep the large layout after a controller was used, even while none is open: it may
+    // be asleep, or in use by a stream that is starting. Pointer input switches it back.
+    property bool controllerUsedLast: false
+    readonly property bool televisionLayout: visibility === Window.FullScreen && controllerUsedLast
     readonly property bool desktopBrowsing: SystemProperties.hasDesktopEnvironment && !SystemProperties.isGamescopeSession &&
-                                            (visibility !== Window.FullScreen || SdlGamepadKeyNavigation.connectedGamepads === 0)
+                                            (visibility !== Window.FullScreen || SdlGamepadKeyNavigation.connectedGamepads === 0) && !televisionLayout
     // Gamescope can fill the display without reporting Window.FullScreen to Qt.
     readonly property bool largeGameActionLayout: SystemProperties.isGamescopeSession || visibility === Window.FullScreen
     property bool uiDisplayReady: false
@@ -82,6 +86,9 @@ ApplicationWindow {
         target: SdlGamepadKeyNavigation
         function onNavigationStateChanged() {
             if (SdlGamepadKeyNavigation.connectedGamepads > 0) window.controllerFullscreenRequested = true
+            // A controller that disconnects reports "keyboard" here
+            if (window.controllerInput) window.controllerUsedLast = true
+            else if (SdlGamepadKeyNavigation.inputMethod !== "keyboard") window.controllerUsedLast = false
         }
         function onControllerConnected() {
             if (Qt.platform.os === "windows") Qt.callLater(window.activateForController)
@@ -107,6 +114,12 @@ ApplicationWindow {
         else homeButton.forceActiveFocus()
     }
     function requestQuit() { quitConfirmationDialog.open() }
+    // A controller can't operate a web browser or get back from it
+    function openWebPage(url) {
+        if (!controllerInput) { Qt.openUrlExternally(url); return }
+        webPageDialog.url = url
+        webPageDialog.open()
+    }
     function openSettings(category) {
         navigateTo(Qt.resolvedUrl("SettingsView.qml"), SettingsView)
         if (stackView.currentItem instanceof SettingsView && category !== undefined) stackView.currentItem.category = category
@@ -189,6 +202,7 @@ ApplicationWindow {
 
     Component.onCompleted: {
         controllerFullscreenRequested = SdlGamepadKeyNavigation.connectedGamepads > 0
+        controllerUsedLast = controllerInput
         uiDisplayReady = true
         applyUiDisplayMode(true)
 
@@ -522,7 +536,7 @@ ApplicationWindow {
         readonly property var page: stackView.currentItem
         readonly property bool contextual: page instanceof SettingsView && page.desktopPreferences
         enabled: contextual ? page.optionsAvailable && !page.searching && !window.popupHasFocus() : SystemProperties.hasBrowser
-        onActivated: { if (contextual) page.optionsAction(); else Qt.openUrlExternally("https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide") }
+        onActivated: { if (contextual) page.optionsAction(); else window.openWebPage("https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide") }
     }
 
     ErrorMessageDialog {
@@ -569,6 +583,19 @@ ApplicationWindow {
         acceptText: qsTr("Quit Moonlight")
         rejectText: qsTr("Keep playing")
         onAccepted: Qt.quit()
+    }
+
+    NavigableMessageDialog {
+        id: webPageDialog
+        objectName: "webPageDialog"
+        property string url
+        title: qsTr("Open this page on another device")
+        preferredMessageWidth: 640
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        text: url + "\n\n" + qsTr("Web pages can't be used with a controller. You need a mouse or touch to use the browser on this PC.")
+        acceptText: qsTr("Open here anyway")
+        rejectText: qsTr("Close")
+        onAccepted: Qt.openUrlExternally(url)
     }
 
     // HACK: This belongs in StreamSegue but keeping a dialog around after the parent
@@ -621,7 +648,8 @@ ApplicationWindow {
         }
 
         ColumnLayout {
-            Label {
+            spacing: Style.px(16, window)
+            ConsoleText {
                 text: addPcDialog.label
                 font.bold: true
             }

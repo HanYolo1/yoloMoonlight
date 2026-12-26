@@ -38,7 +38,7 @@ NavigableDialog {
         hostUuid = host
         appId = app
         appName = name
-        desktopPreferences = Style.useDesktopSettings(SystemProperties, SdlGamepadKeyNavigation)
+        desktopPreferences = Style.useDesktopSettings(SystemProperties, SdlGamepadKeyNavigation, hostWindow)
 
         var global = StreamingPreferences
         var sizes = [null, Qt.size(1280, 720), Qt.size(1920, 1080), Qt.size(1920, 1200),
@@ -125,7 +125,7 @@ NavigableDialog {
         contentWidth: width
         contentHeight: form.height
         clip: true
-        ScrollBar.vertical: ScrollBar {
+        ScrollBar.vertical: ConsoleScrollBar {
             id: scrollBar
             policy: viewport.contentHeight > viewport.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         }

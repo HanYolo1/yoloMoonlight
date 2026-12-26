@@ -535,18 +535,25 @@ private slots:
 
     void cancelLaunch_data() {
         QTest::addColumn<bool>("fullscreen");
-        QTest::addColumn<bool>("useButton");
+        QTest::addColumn<QString>("input");
         QTest::addColumn<bool>("whileWarning");
-        QTest::newRow("escape-connecting") << false << false << false;
-        QTest::newRow("button-connecting") << false << true << false;
-        QTest::newRow("escape-fullscreen") << true << false << false;
-        QTest::newRow("button-fullscreen") << true << true << false;
-        QTest::newRow("escape-before-start") << false << false << true;
+        QTest::newRow("escape-connecting") << false << "keyboard" << false;
+        QTest::newRow("button-connecting") << false << "mouse" << false;
+        QTest::newRow("escape-fullscreen") << true << "keyboard" << false;
+        QTest::newRow("button-fullscreen") << true << "mouse" << false;
+        QTest::newRow("escape-before-start") << false << "keyboard" << true;
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+        QTest::newRow("controller-connecting") << false << "controller" << false;
+        QTest::newRow("controller-fullscreen") << true << "controller" << false;
+        QTest::newRow("controller-before-start") << false << "controller" << true;
+        QTest::newRow("controller-swapped-buttons") << false << "swapped-controller" << false;
+#endif
     }
 
     void cancelLaunch() {
         QFETCH(bool, fullscreen);
-        QFETCH(bool, useButton);
+        QFETCH(QString, input);
+        QScopedValueRollback<bool> swapped(prefs->swapFaceButtons, input == "swapped-controller");
         QFETCH(bool, whileWarning);
         prefs->uiDisplayMode = fullscreen ? StreamingPreferences::UI_FULLSCREEN : StreamingPreferences::UI_WINDOWED;
         prefs->uiControllerFullscreen = false;
@@ -574,7 +581,7 @@ private slots:
         QVERIFY(add);
         add->forceActiveFocus();
         press(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
-        press(SDL_CONTROLLER_BUTTON_A);
+        press(prefs->swapFaceButtons ? SDL_CONTROLLER_BUTTON_B : SDL_CONTROLLER_BUTTON_A);
         auto* shelf = root->findChild<QQuickItem*>("gameShelf");
         QTRY_VERIFY(shelf && shelf->isVisible());
         auto* page = shelf->parentItem();
@@ -588,7 +595,7 @@ private slots:
         shelf->forceActiveFocus();
         shelf->setProperty("currentIndex", model->indexOfApp(1));
         QTRY_COMPARE(page->property("selectedApp").toMap().value("appid").toInt(), 1);
-        press(SDL_CONTROLLER_BUTTON_A);
+        press(prefs->swapFaceButtons ? SDL_CONTROLLER_BUTTON_B : SDL_CONTROLLER_BUTTON_A);
 
         auto* cancel = [&]() -> QQuickItem* {
             for (int i = 0; i < 100; ++i) {
@@ -614,7 +621,21 @@ private slots:
             QTest::qWait(300);
             QVERIFY(root->grabWindow().save(capture + "/moonlight-cancel-" + QTest::currentDataTag() + ".png"));
         }
-        if (useButton) {
+        if (input.endsWith("controller")) {
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+            const auto hold = [&](Uint8 code, Uint8 state) {
+                QCOMPARE(SDL_JoystickSetVirtualButton(virtualControllers.first(), code, state), 0);
+                QTest::qWait(150);
+            };
+            const bool swap = input == "swapped-controller";
+            // Launching with Confirm, or pressing it again, must not cancel
+            hold(swap ? SDL_CONTROLLER_BUTTON_B : SDL_CONTROLLER_BUTTON_A, 1);
+            hold(swap ? SDL_CONTROLLER_BUTTON_B : SDL_CONTROLLER_BUTTON_A, 0);
+            QCOMPARE(session->cancelRequests, 0);
+            hold(swap ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_B, 1);
+            hold(swap ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_B, 0);
+#endif
+        } else if (input == "mouse") {
             QTest::mouseClick(root, Qt::LeftButton, {},
                               cancel->mapToScene({cancel->width() / 2, cancel->height() / 2}).toPoint());
         } else {
@@ -1286,6 +1307,7 @@ private slots:
         QFETCH(bool, resume);
         QFETCH(bool, doubleClick);
         QScopedValueRollback<bool> motion(prefs->uiReducedMotion, true);
+        QScopedValueRollback<bool> hostSleep(ConsoleAppModel::hostSleep, true);
         prefs->uiDisplayMode = StreamingPreferences::UI_WINDOWED;
         prefs->uiLastHostUuid.clear();
         QQmlApplicationEngine engine;
@@ -2436,6 +2458,22 @@ ApplicationWindow {
             QTRY_VERIFY(help && help->property("visible").toBool());
             press(SDL_CONTROLLER_BUTTON_B);
             QTRY_COMPARE(root->activeFocusItem(), resolution);
+            if (!gamescope) {
+                // A sleeping controller must not shrink the interface
+                const int gamepads = navigation->connectedGamepads();
+                QVERIFY(gamepads > 0);
+                navigation->disable();
+                QCOMPARE(navigation->connectedGamepads(), 0);
+                QVERIFY(!root->property("compactDesktop").toBool());
+                // Losing the last controller reports keyboard input
+                QTest::keyClick(root, Qt::Key_Shift);
+                QCOMPARE(navigation->inputMethod(), QString("keyboard"));
+                QVERIFY(!root->property("compactDesktop").toBool());
+                // Using the mouse does bring the desktop layout back
+                QTest::mouseClick(root, Qt::LeftButton, Qt::NoModifier, QPoint(root->width() - 5, root->height() - 5));
+                QTRY_VERIFY(root->property("compactDesktop").toBool());
+                navigation->enable();
+            }
             return;
         }
         auto* frameRate = root->findChild<QQuickItem*>("frameRateRow");
@@ -2578,6 +2616,209 @@ ApplicationWindow {
         QVERIFY(done);
         QTest::mouseClick(root, Qt::LeftButton, Qt::NoModifier, center(done));
         QTRY_VERIFY(!root->findChild<QQuickItem*>("settingsCategories") || !root->findChild<QQuickItem*>("settingsCategories")->isVisible());
+    }
+
+    // Every screen and dialog as it appears on a 4K TV driven by a controller.
+    // Text must be at least 24 px tall per 1080 lines to be read from a couch.
+    void televisionScreens() {
+        QScopedValueRollback<QString> host(prefs->uiLastHostUuid, {});
+        QScopedValueRollback<StreamingPreferences::UIDisplayMode> mode(prefs->uiDisplayMode, StreamingPreferences::UI_WINDOWED);
+        QScopedValueRollback<bool> motion(prefs->uiReducedMotion, true);
+        QScopedValueRollback<bool> hostSleep(ConsoleAppModel::hostSleep, true);
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral(CONSOLE_MOCKS_PATH));
+        engine.rootContext()->setContextProperty("initialView", QString("qrc:/gui/PcView.qml"));
+        engine.rootContext()->setContextProperty("runConfigChecks", false);
+        // The offscreen platform pins fullscreen windows to its 800x800 screen.
+        // A Gamescope session has the same TV layout in a window of any size.
+        QQmlComponent environment(&engine);
+        environment.setData(R"(
+            import QtQml
+            import SystemProperties 1.0
+            QtObject { Component.onCompleted: SystemProperties.isGamescopeSession = true }
+        )", QUrl());
+        std::unique_ptr<QObject> environmentSetup(environment.create());
+        QVERIFY2(environmentSetup, qPrintable(environment.errorString()));
+        engine.load(QUrl("qrc:/gui/main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* root = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(root);
+        root->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), root);
+        root->resize(3840, 2160);
+        QCOMPARE(root->size(), QSize(3840, 2160));
+        navigation->notifyWindowFocus(true);
+        QMetaObject::invokeMethod(navigation.get(), "onPollingTimerFired");
+        const auto press = [&](Uint8 code) {
+            button(SDL_CONTROLLERBUTTONDOWN, code); button(SDL_CONTROLLERBUTTONUP, code);
+            settleLayout(engine, root);
+        };
+        const QString capture = qEnvironmentVariable("CONSOLE_UI_CAPTURE_DIR");
+        QStringList problems;
+        const auto audit = [&](const QString& name) {
+            settleLayout(engine, root);
+            if (!capture.isEmpty()) { QTest::qWait(150); root->grabWindow().save(capture + "/tv-" + name + ".png"); }
+            const std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {
+                if (!item->isVisible() || item->opacity() == 0) return;
+                const QString text = item->property("text").toString();
+                if ((item->inherits("QQuickText") || item->inherits("QQuickTextInput")) && !text.trimmed().isEmpty()) {
+                    const double pixels = item->property("font").value<QFont>().pixelSize() *
+                        item->mapRectToScene({0, 0, 1, 1}).height();
+                    if (pixels < 48) problems << QString("%1: \"%2\" is %3 px").arg(name, text.left(40)).arg(pixels);
+                }
+                for (auto* child : item->childItems()) visit(child);
+            };
+            visit(root->contentItem());
+            auto* focused = root->activeFocusItem();
+            if (!focused || !focused->isVisible()) problems << name + ": nothing visible has focus";
+        };
+        // Walk a dialog with the D-pad and expect to land on each of its buttons.
+        const auto auditDialog = [&](QObject* dialog, const QString& name) {
+            audit(name);
+            auto* content = dialog->property("contentItem").value<QQuickItem*>();
+            QVERIFY(content && content->parentItem());
+            QSet<QQuickItem*> seen{root->activeFocusItem()};
+            for (auto code : {SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT,
+                              SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_LEFT})
+                for (int i = 0; i < 10; ++i) { press(code); seen.insert(root->activeFocusItem()); }
+            const std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {
+                if (!item->isVisible() || !item->isEnabled()) return;
+                if (item->inherits("QQuickAbstractButton") && item->activeFocusOnTab() && !seen.contains(item))
+                    problems << name + ": cannot reach \"" + item->property("text").toString() + '"';
+                for (auto* child : item->childItems()) visit(child);
+            };
+            visit(content->parentItem());
+        };
+        int dialogs = 0;
+        QSet<QObject*> visited;
+        const auto auditDialogs = [&](const QString& page) {
+            for (auto* object : root->findChildren<QObject*>()) {
+                if (!object->inherits("QQuickDialog") || visited.contains(object)) continue;
+                visited.insert(object);
+                const QString id = object->objectName();
+                // These need the control they edit, and are opened from it below.
+                if (id == "settingsValueEditor" || id == "gameProfileBitrateEditor" || id == "consoleKeyboard" ||
+                    id == "gameStreamProfile" || id == "pyrowaveMeasurementDetails") continue;
+                if (object->metaObject()->indexOfProperty("helpUrl") >= 0 && object->property("text").toString().isEmpty())
+                    object->setProperty("text", "A sample message that explains what happened and what to do next.");
+                auto* before = root->activeFocusItem();
+                QVERIFY(QMetaObject::invokeMethod(object, "open"));
+                QTRY_VERIFY(object->property("opened").toBool());
+                const auto label = id.isEmpty() ? object->property("text").toString().left(24).simplified().replace('/', '-') : id;
+                auditDialog(object, QString("%1-dialog-%2-%3").arg(page).arg(++dialogs).arg(label));
+                press(SDL_CONTROLLER_BUTTON_B);
+                QTRY_VERIFY2(!object->property("visible").toBool(), qPrintable("B does not close " + label));
+                if (root->activeFocusItem() == nullptr) problems << label + ": focus is lost on close";
+                Q_UNUSED(before);
+            }
+        };
+
+        audit("pcs");
+        press(SDL_CONTROLLER_BUTTON_X);
+        QTest::qWait(300);
+        audit("pc-options");
+        press(SDL_CONTROLLER_BUTTON_B);
+        QTest::qWait(300);
+        auditDialogs("pcs");
+
+        auto* pcs = root->findChild<QQuickItem*>("addPcTile");
+        QVERIFY(pcs);
+        pcs->forceActiveFocus();
+        press(SDL_CONTROLLER_BUTTON_A);
+        audit("add-pc");
+        press(SDL_CONTROLLER_BUTTON_DPAD_UP);
+        for (int i = 0; i < 6 && !(root->activeFocusItem() && root->activeFocusItem()->objectName() == "hostAddress"); ++i)
+            press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        QCOMPARE(root->activeFocusItem()->objectName(), QString("hostAddress"));
+        press(SDL_CONTROLLER_BUTTON_A);
+        QTRY_VERIFY(root->findChild<QObject*>("consoleKeyboard"));
+        QTRY_VERIFY(root->findChild<QObject*>("consoleKeyboard")->property("opened").toBool());
+        audit("keyboard");
+        press(SDL_CONTROLLER_BUTTON_B);
+        QTest::qWait(300);
+        press(SDL_CONTROLLER_BUTTON_B);
+        QTest::qWait(300);
+
+        press(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+        while (root->activeFocusItem() && root->findChild<QQuickItem*>("gameShelf") == nullptr) {
+            press(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+            press(SDL_CONTROLLER_BUTTON_A);
+            QTest::qWait(50);
+        }
+        auto* shelf = root->findChild<QQuickItem*>("gameShelf");
+        QTRY_VERIFY(shelf && shelf->hasActiveFocus());
+        audit("library");
+        auditDialogs("library");
+        // A running game on a PC that can sleep has the most actions
+        auto* page = shelf->parentItem();
+        while (page && !page->property("appModel").isValid()) page = page->parentItem();
+        QVERIFY(page);
+        auto* model = qobject_cast<ConsoleAppModel*>(page->property("appModel").value<QObject*>());
+        QVERIFY(model);
+        model->runningAppId = 1;
+        model->refreshArtwork(1);
+        press(SDL_CONTROLLER_BUTTON_X);
+        auto* play = root->findChild<QQuickItem*>("gamePlayButton");
+        QTRY_VERIFY(play && play->hasActiveFocus());
+        audit("game-details");
+        // The stream summary below the last action has to scroll into view.
+        auto* details = root->findChild<QQuickItem*>("gameDetails");
+        QVERIFY(details);
+        for (int i = 0; i < 12; ++i) press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        audit("game-details-end");
+        QVERIFY(details->property("contentY").toReal() + details->height() >= details->property("contentHeight").toReal() - 1);
+        for (int i = 0; i < 12 && !play->hasActiveFocus(); ++i) press(SDL_CONTROLLER_BUTTON_DPAD_UP);
+        QVERIFY(play->hasActiveFocus());
+        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        press(SDL_CONTROLLER_BUTTON_A);
+        auto* profile = root->findChild<QObject*>("gameStreamProfile");
+        QTRY_VERIFY(profile && profile->property("opened").toBool());
+        auditDialog(profile, "stream-profile");
+        press(SDL_CONTROLLER_BUTTON_B);
+        QTRY_VERIFY(!profile->property("visible").toBool());
+
+        press(SDL_CONTROLLER_BUTTON_START);
+        auto* rail = root->findChild<QQuickItem*>("settingsCategories");
+        QTRY_VERIFY(rail && rail->hasActiveFocus());
+        auto* pane = root->findChild<QQuickItem*>("settingsContent");
+        QVERIFY(pane);
+        for (int category = 0; category < 8; ++category) {
+            audit(QString("settings-%1").arg(category));
+            press(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+            QVERIFY(!rail->hasActiveFocus());
+            QQuickItem* last = nullptr;
+            int rows = 1;
+            while (last != root->activeFocusItem() && rows < 80) {
+                last = root->activeFocusItem();
+                const QRectF row = last->mapRectToItem(pane, {0, 0, last->width(), last->height()});
+                if (row.top() < -1 || row.bottom() > pane->height() + 1)
+                    problems << QString("settings-%1: row %2 is outside the page").arg(category).arg(rows);
+                press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+                if (last != root->activeFocusItem()) ++rows;
+                if (rows % 6 == 0) audit(QString("settings-%1-row-%2").arg(category).arg(rows));
+            }
+            audit(QString("settings-%1-end").arg(category));
+            press(SDL_CONTROLLER_BUTTON_B);
+            QVERIFY(rail->hasActiveFocus());
+            press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        }
+        // Setup guide, on the last category, must not hand a controller user to a browser
+        press(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+        // The page returns to its last row, so go back up to the first one
+        for (int i = 0; i < 6; ++i) press(SDL_CONTROLLER_BUTTON_DPAD_UP);
+        press(SDL_CONTROLLER_BUTTON_A);
+        auto* webPage = root->findChild<QObject*>("webPageDialog");
+        QTRY_VERIFY(webPage && webPage->property("opened").toBool());
+        QVERIFY(webPage->property("text").toString().contains("Setup-Guide"));
+        audit("web-page");
+        press(SDL_CONTROLLER_BUTTON_B);
+        QTRY_VERIFY(!webPage->property("visible").toBool());
+        auditDialogs("settings");
+        QVERIFY(dialogs >= 15);
+        problems.removeDuplicates();
+        for (const auto& problem : problems) qWarning().noquote() << problem;
+        QVERIFY(problems.isEmpty());
     }
 
     void benqDockUsesMoreHelp() {

@@ -7,16 +7,18 @@ var control = "#2A2F38"
 var accent = "#FFFFFF"
 var text = "#F2F4F7"
 var muted = "#B4BAC4"
-var caption = "#8A919C"
-var disabled = "#5C636E"
-var outline = "#1AFFFFFF"
+var caption = "#A3AAB5"
+var disabled = "#7C8491"
+var outline = "#33FFFFFF"
 var ok = "#4CC38A"
 var warning = "#E5A63B"
 var error = "#F0616D"
 var typeSizes = { display: 40, title: 28, heading: 22, body: 20, secondary: 18, caption: 16 }
 
-function useDesktopSettings(system, navigation) {
-    return !system.isGamescopeSession && system.hasDesktopEnvironment &&
+// The desktop form has fixed pixel sizes, which are unreadable on a TV.
+function useDesktopSettings(system, navigation, window) {
+    return !(window && window.televisionLayout) &&
+            !system.isGamescopeSession && system.hasDesktopEnvironment &&
             (navigation.connectedGamepads === 0 ||
              (navigation.inputMethod !== "controller" && navigation.inputMethod !== "touch"))
 }

@@ -2778,6 +2778,9 @@ bool D3D11VARenderer::prepareFrameForPresent(AVFrame* frame, uint64_t decodeBoun
             }
         }
 
+        // Overlays are blended in the output color space
+        Session::get()->getOverlayManager().setHdrOutput(frame->color_trc == AVCOL_TRC_SMPTE2084);
+
         m_LastColorTrc = frame->color_trc;
     }
 

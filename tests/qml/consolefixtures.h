@@ -99,7 +99,8 @@ public:
     QList<int> launchedAppIds;
     int runningAppId = 0;
     QHash<int, QUrl> artworkOverrides;
-    bool sleepAvailable() const { return false; }
+    inline static bool hostSleep = false;
+    bool sleepAvailable() const { return hostSleep; }
     int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : ids.size(); }
     QHash<int,QByteArray> roleNames() const override {
         return {{Qt::UserRole,"name"},{Qt::UserRole+1,"appid"},{Qt::UserRole+2,"boxart"},
