@@ -26,6 +26,8 @@ NavigableDialog {
 
     title: qsTr("Controller layout")
     tabNavigation: false
+    // Escape goes back one list at a time in goBack(). The popup must not also close itself.
+    closePolicy: Popup.CloseOnPressOutside
     enter: Transition { }
     exit: Transition { }
     topPadding: 0
