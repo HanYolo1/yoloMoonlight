@@ -1,0 +1,69 @@
+---
+# Recompiles the D3D11 HLSL shaders with Microsoft's fxc and commits the
+# resulting .fxc bytecode back to the branch. fxc only runs on Windows, so this
+# lets shader changes be made from any machine: edit the .hlsl/.hlsli sources,
+# push to a feature branch, and this workflow adds the matching .fxc files.
+#
+# Commits made with GITHUB_TOKEN don't start other workflows, so push another
+# commit (or re-run CI) afterwards to build with the new bytecode.
+name: Rebuild D3D11 shaders
+
+on:
+  push:
+    branches-ignore:
+      - master
+    paths:
+      - 'app/shaders/*.hlsl'
+      - 'app/shaders/*.hlsli'
+      - 'app/shaders/build_hlsl.bat'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rebuild-d3d11-shaders-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Locate fxc
+        shell: pwsh
+        run: |
+          $fxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\fxc.exe" |
+                 Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $fxc) { throw "fxc.exe not found in the Windows SDK" }
+          Write-Host "Using $($fxc.FullName)"
+          Add-Content -Path $env:GITHUB_PATH -Value $fxc.DirectoryName
+
+      - name: Compile shaders
+        shell: pwsh
+        working-directory: app/shaders
+        run: |
+          # Run each fxc line of build_hlsl.bat and stop on the first failure
+          foreach ($line in Get-Content build_hlsl.bat) {
+            $parts = $line.Trim() -split '\s+'
+            if ($parts.Count -lt 2 -or $parts[0] -ne 'fxc') { continue }
+            Write-Host "> $line"
+            & fxc.exe $parts[1..($parts.Count - 1)]
+            if ($LASTEXITCODE -ne 0) { throw "fxc failed: $line" }
+          }
+
+      - name: Commit updated bytecode
+        shell: bash
+        run: |
+          if git diff --quiet -- app/shaders/*.fxc; then
+            echo "Shader bytecode is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/shaders/*.fxc
+          git commit -m "Rebuild D3D11 shader bytecode with fxc"
+          git push origin HEAD:${GITHUB_REF#refs/heads/}
