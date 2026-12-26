@@ -2752,15 +2752,22 @@ ApplicationWindow {
         auto* shelf = root->findChild<QQuickItem*>("gameShelf");
         QTRY_VERIFY(shelf && shelf->hasActiveFocus());
         audit("library");
+        const int selectedGame = shelf->property("currentIndex").toInt();
         auditDialogs("library");
+        if (shelf->property("currentIndex").toInt() != selectedGame)
+            problems << QString("library: moving in a dialog changed the selected game from %1 to %2")
+                .arg(selectedGame).arg(shelf->property("currentIndex").toInt());
         // A running game on a PC that can sleep has the most actions
         auto* page = shelf->parentItem();
         while (page && !page->property("appModel").isValid()) page = page->parentItem();
         QVERIFY(page);
         auto* model = qobject_cast<ConsoleAppModel*>(page->property("appModel").value<QObject*>());
         QVERIFY(model);
-        model->runningAppId = 1;
-        model->refreshArtwork(1);
+        model->runningAppId = page->property("selectedApp").toMap().value("appid").toInt();
+        const auto runningRow = model->index(model->indexOfApp(model->runningAppId));
+        QVERIFY(runningRow.isValid());
+        emit model->dataChanged(runningRow, runningRow, {Qt::UserRole + 3});
+        QTRY_VERIFY(page->property("selectedApp").toMap().value("running").toBool());
         press(SDL_CONTROLLER_BUTTON_X);
         auto* play = root->findChild<QQuickItem*>("gamePlayButton");
         QTRY_VERIFY(play && play->hasActiveFocus());
