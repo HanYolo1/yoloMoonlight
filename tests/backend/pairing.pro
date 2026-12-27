@@ -1,9 +1,8 @@
 TEMPLATE = app
 TARGET = tst_pairing
 QT = core gui network testlib
-CONFIG += console testcase c++17 link_pkgconfig
+CONFIG += console testcase c++17
 CONFIG -= app_bundle
-PKGCONFIG += openssl
 INCLUDEPATH += $$PWD/../../app $$PWD/../../moonlight-common-c/moonlight-common-c/src
 SOURCES += \
     $$PWD/tst_pairing.cpp \
@@ -16,3 +15,24 @@ HEADERS += \
     $$PWD/../../app/backend/nvpairingmanager.h \
     $$PWD/../../app/backend/nvhttp.h \
     $$PWD/../power/tlsfixture.h
+win32 {
+    INCLUDEPATH += $$PWD/../../libs/windows/include
+    # Match the architecture-specific OpenSSL layout used by app/app.pro.
+    contains(QT_ARCH, x86_64) {
+        INCLUDEPATH += $$PWD/../../libs/windows/include/x64
+        LIBS += -L$$PWD/../../libs/windows/lib/x64
+    }
+    contains(QT_ARCH, arm64) {
+        INCLUDEPATH += $$PWD/../../libs/windows/include/arm64
+        LIBS += -L$$PWD/../../libs/windows/lib/arm64
+    }
+    LIBS += -llibssl -llibcrypto
+}
+macx:!disable-prebuilts {
+    INCLUDEPATH += $$PWD/../../libs/mac/include
+    LIBS += -L$$PWD/../../libs/mac/lib -lssl.3 -lcrypto.3
+}
+unix:if(!macx|disable-prebuilts) {
+    CONFIG += link_pkgconfig
+    PKGCONFIG += openssl
+}
