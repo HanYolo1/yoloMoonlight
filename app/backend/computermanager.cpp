@@ -279,6 +279,9 @@ void DelayedFlushThread::run() {
 
             // Update the last serialized hosts map under the delayed flush mutex
             m_ComputerManager->m_LastSerializedHosts.clear();
+            // Hosts can be added or deleted on other threads. Nothing may take the delayed
+            // flush mutex while it holds this lock.
+            QReadLocker lock(&m_ComputerManager->m_Lock);
             for (const NvComputer* computer : std::as_const(m_ComputerManager->m_KnownHosts)) {
                 // Copy the current state of the NvComputer to allow us to check later if we need
                 // to serialize it again when attribute updates occur.
@@ -605,9 +608,8 @@ signals:
 private:
     void run()
     {
-        NvPairingManager pairingManager(m_Computer);
-
         try {
+           NvPairingManager pairingManager(m_Computer);
            NvPairingManager::PairState result = pairingManager.pair(m_Computer->appVersion, m_Pin, m_Computer->serverCert);
            switch (result)
            {
@@ -636,6 +638,9 @@ private:
             emit pairingCompleted(m_Computer, tr("GeForce Experience returned error: %1").arg(e.toQString()));
         } catch (const QtNetworkReplyException& e) {
             emit pairingCompleted(m_Computer, e.toQString());
+        } catch (const std::exception& e) {
+            qCritical() << "Pairing failed:" << e.what();
+            emit pairingCompleted(m_Computer, tr("Pairing failed. Please try again."));
         }
     }
 
