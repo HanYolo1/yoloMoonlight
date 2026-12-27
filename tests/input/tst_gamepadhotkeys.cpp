@@ -36,6 +36,12 @@ int main()
         require(conflictingAction(defaults, action, defaults.buttons[action]) == NoAction, "defaults don't clash");
     }
 
+    require(startsHotkey(defaults, Select | LeftShoulder) && startsHotkey(defaults, shoulders), "part of a hotkey");
+    require(!startsHotkey(defaults, LeftShoulder) && !startsHotkey(defaults, LeftShoulder | RightShoulder),
+            "mouse control can use its own buttons");
+    require(!startsHotkey(defaults, Select | B | Up) && !startsHotkey(defaults, Guide | A), "not part of a hotkey");
+    require(!startsHotkey(defaults, 0), "no buttons start no hotkey");
+
     Bindings off = defaults;
     off.buttons[ToggleStats] = 0;
     require(pressedAction(off, 0) == NoAction, "a hotkey that is off never fires");

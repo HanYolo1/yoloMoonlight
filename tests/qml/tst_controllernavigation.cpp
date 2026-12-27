@@ -1004,7 +1004,22 @@ private slots:
         navigation->notifyWindowFocus(true);
         up(SDL_CONTROLLER_BUTTON_GUIDE);
         QCOMPARE(bound(GamepadHotkeys::ToggleStats), GamepadHotkeys::Select | GamepadHotkeys::Up | GamepadHotkeys::B);
-        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        // Escape on a keyboard stops listening first and closes the dialog after that.
+        QVERIFY(QMetaObject::invokeMethod(dialog, "listen"));
+        QTest::keyClick(root, Qt::Key_Escape);
+        QVERIFY(!dialog->property("listening").toBool());
+        QVERIFY(dialog->property("opened").toBool());
+        // So does unplugging the last controller, which leaves no buttons to wait for.
+        if (navigation->connectedGamepads() == 0) {
+            QVERIFY(QMetaObject::invokeMethod(dialog, "listen"));
+            SDL_Event removed = {};
+            removed.type = SDL_CONTROLLERDEVICEREMOVED;
+            removed.cdevice.which = 12345;
+            QCOMPARE(SDL_PushEvent(&removed), 1);
+            QMetaObject::invokeMethod(navigation.get(), "onPollingTimerFired");
+            QVERIFY(!dialog->property("listening").toBool());
+        }
+        QTest::keyClick(root, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->property("visible").toBool());
 
         // Mouse control accepts one button, and turning it off keeps that choice.

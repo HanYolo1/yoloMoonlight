@@ -1483,6 +1483,12 @@ outstanding prepared fence before invalidating its backbuffer. The device-remove
 sentinel is rejected. A true fence timeout or wait failure disables the adaptive
 path and requests recovery; its log includes the target, final completed value,
 last event result and device status.
+The decode-ready wait has the same 50 ms bound but is more tolerant, on D3D11VA and
+PyroWave alike. A late decode is not a broken device, so `SlowDecodeTolerance` keeps the
+renderer, reports no readiness for that frame and leaves the queued GPU-side wait to
+order it. Only a decoder that is late for more than 120 frames in a row, or makes no
+progress across more than 10 waits in a row, disables the adaptive path and requests
+recovery. Device removal and wait errors do so at once.
 Decode-to-render and render-to-decode Signal/Wait failures likewise abort frame
 preparation and request device recovery; an unsynchronized frame is never
 submitted as a fallback.
@@ -2293,7 +2299,8 @@ in [gamepadhotkeys.h](app/streaming/input/gamepadhotkeys.h). Stream teardown rem
 pending shortcut events. On SDL controllers with one touchpad, `ToggleTouchpad` moves
 its touches and click from the controller to the host's mouse until toggled again or
 the controller disconnects. The gestures are in
-[touchpadmouse.h](app/streaming/input/touchpadmouse.h). Focus suppression neither triggers a shortcut nor replays
+[touchpadmouse.h](app/streaming/input/touchpadmouse.h). Buttons held for a hotkey stay
+hidden from the host, on both input paths, until each one is released. Focus suppression neither triggers a shortcut nor replays
 a held combination to the host.
 
 Windows/Linux DualSense waveform feedback (updated 2026-10-05) runs separately

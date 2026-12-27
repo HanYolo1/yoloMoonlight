@@ -20,7 +20,7 @@ struct Entry {
     bool haveState = false;
     int pressedHotkey = GamepadHotkeys::NoAction;
     int heldButtons = 0;     // Before button mapping
-    int hiddenButtons = 0;   // Held when the menu closed: hidden from the host until released
+    int hiddenButtons = 0;   // Held for a hotkey or when the menu closed: hidden from the host until released
     int menuButtons = 0;     // The last state that the menu acted on
     int buttonFlags = 0;
     uint8_t lt = 0, rt = 0;
@@ -363,6 +363,10 @@ void SteamControllerHost::linkState(SteamControllerLink& link, int generation, i
     const int previousHotkey = e->pressedHotkey;
     e->heldButtons = buttonFlags;
     e->hiddenButtons &= buttonFlags;
+    if (hotkey != GamepadHotkeys::NoAction && hotkey != previousHotkey) {
+        // Also hide the rest of the combination while it is let go one button at a time
+        e->hiddenButtons |= buttonFlags & GamepadHotkeys::AllButtons;
+    }
     // Hotkeys use the real buttons. Everything after this uses what the host should see.
     buttonFlags = GamepadHotkeys::mapButtons(r.mapping, buttonFlags & ~e->hiddenButtons);
     // Remember the current state while suppressed; focus regain replays it unless

@@ -170,9 +170,9 @@ const char* SdlInputHandler::menuHint(GamepadState* state)
         return m_SwapFaceButtons ? "L1/R1: Switch page     Circle: Select     Cross: Close" :
                                    "L1/R1: Switch page     Cross: Select     Circle: Close";
     case LI_CTYPE_NINTENDO:
-        // SDL reports Nintendo buttons by label
-        return m_SwapFaceButtons ? "L/R: Switch page     B: Select     A: Close" :
-                                   "L/R: Switch page     A: Select     B: Close";
+        // SDL reports face buttons by position. Nintendo prints them mirrored.
+        return m_SwapFaceButtons ? "L/R: Switch page     A: Select     B: Close" :
+                                   "L/R: Switch page     B: Select     A: Close";
     default:
         break;
     }
