@@ -1406,8 +1406,7 @@ VrrDecodeReadiness D3D11VARenderer::observeDecodeReadiness(AVFrame* frame, uint6
         return {0, false, true};
     }
     if (completed >= decodeBoundary) {
-        m_ConsecutiveSlowDecodeReadyWaits = 0;
-        m_ConsecutiveStalledDecodeReadyWaits = 0;
+        m_SlowDecodeTolerance.noteComplete();
         // Already finished: only the watcher knows when.
         return {0, true, true, D3D11DecodeCompletion::resolve(
             m_DecodeCompletionLog.completedUs(decodeBoundary), false, LiGetMicroseconds())};
@@ -1442,37 +1441,22 @@ VrrDecodeReadiness D3D11VARenderer::observeDecodeReadiness(AVFrame* frame, uint6
             return lastEventResult == WAIT_OBJECT_0 || lastEventResult == WAIT_TIMEOUT;
         });
     if (result.status == D3D11FenceWait::Status::Complete) {
-        m_ConsecutiveSlowDecodeReadyWaits = 0;
-        m_ConsecutiveStalledDecodeReadyWaits = 0;
+        m_SlowDecodeTolerance.noteComplete();
     }
-    if (D3D11FenceWait::timedOutAtDeadline(result)) {
-        // A late decode is not a broken device. Resetting here throws away the
-        // decoder, requests an IDR frame and restarts the same backlog; on an
-        // AMD iGPU decoding 4K AV1 that looped dozens of times a session, often
-        // after a single frame ran past 50 ms. renderVideo() still queues the
-        // GPU-side Wait for this boundary, so skip only the timing observation
-        // for this frame and keep the renderer. Reset only if the decoder stays
-        // late for 120 frames in a row (six seconds or more), or makes no
-        // progress at all across 10 waits in a row (half a second).
-        const bool progressed = D3D11FenceWait::timedOutWhileProgressing(result);
-        ++m_ConsecutiveSlowDecodeReadyWaits;
-        m_ConsecutiveStalledDecodeReadyWaits = progressed ? 0 : m_ConsecutiveStalledDecodeReadyWaits + 1;
-        if (m_ConsecutiveSlowDecodeReadyWaits <= kMaxConsecutiveSlowDecodeReadyWaits &&
-                m_ConsecutiveStalledDecodeReadyWaits <= kMaxConsecutiveStalledDecodeReadyWaits) {
-            if (m_SlowDecodeReadyWaits++ % 120 == 0) {
-                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                    "D3D11 VRR decode-ready wait exceeded %llu us (decode %llu -> %llu of %llu); keeping renderer (%u slow waits)",
-                    static_cast<unsigned long long>(result.elapsedUs),
-                    static_cast<unsigned long long>(result.initialValue),
-                    static_cast<unsigned long long>(result.completedValue),
-                    static_cast<unsigned long long>(decodeBoundary),
-                    m_SlowDecodeReadyWaits);
-            }
-            return {0, false, true}; // Never advertise readiness it did not see.
+    else if (m_SlowDecodeTolerance.keepRenderer(result)) {
+        // Rendering still queues the GPU-side Wait for this frame, so skip only
+        // its timing observation.
+        if (m_SlowDecodeTolerance.shouldLog()) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "D3D11 VRR decode-ready wait exceeded %llu us (decode %llu -> %llu of %llu); keeping renderer (%u slow waits)",
+                static_cast<unsigned long long>(result.elapsedUs),
+                static_cast<unsigned long long>(result.initialValue),
+                static_cast<unsigned long long>(result.completedValue),
+                static_cast<unsigned long long>(decodeBoundary),
+                m_SlowDecodeTolerance.total());
         }
+        return {0, false, true}; // Never advertise readiness it did not see.
     }
-    m_ConsecutiveSlowDecodeReadyWaits = 0;
-    m_ConsecutiveStalledDecodeReadyWaits = 0;
     if (result.status != D3D11FenceWait::Status::Complete) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
             "D3D11 VRR decode-ready fence wait failed (target=%llu completed=%llu device=%x)",
@@ -1638,6 +1622,7 @@ VrrDecodeReadiness D3D11VARenderer::waitForPyroWaveDecode(const PyroWaveFrameRef
         return {0, false, true};
     }
     if (completed >= target) {
+        m_SlowDecodeTolerance.noteComplete();
         return {0, true, true};
     }
 
@@ -1654,6 +1639,23 @@ VrrDecodeReadiness D3D11VARenderer::waitForPyroWaveDecode(const PyroWaveFrameRef
             const DWORD waitResult = WaitForSingleObject(m_VrrDecodeReadyEvent, timeoutMs);
             return waitResult == WAIT_OBJECT_0 || waitResult == WAIT_TIMEOUT;
         });
+    if (result.status == D3D11FenceWait::Status::Complete) {
+        m_SlowDecodeTolerance.noteComplete();
+    }
+    else if (m_SlowDecodeTolerance.keepRenderer(result)) {
+        // Rendering still queues the GPU-side Wait for this frame, so skip only
+        // its timing observation.
+        if (m_SlowDecodeTolerance.shouldLog()) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "PyroWave decode-ready wait exceeded %llu us (decode %llu -> %llu of %llu); keeping renderer (%u slow waits)",
+                static_cast<unsigned long long>(result.elapsedUs),
+                static_cast<unsigned long long>(result.initialValue),
+                static_cast<unsigned long long>(result.completedValue),
+                static_cast<unsigned long long>(target),
+                m_SlowDecodeTolerance.total());
+        }
+        return {0, false, true}; // Never advertise readiness it did not see.
+    }
     if (result.status != D3D11FenceWait::Status::Complete) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "PyroWave decode fence wait failed (target=%llu completed=%llu stop=%s elapsed_us=%llu)",
