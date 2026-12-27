@@ -1177,6 +1177,73 @@ static void testHostCustomHotkeys()
     g_HostStates.clear();
 }
 
+// While the stream menu is open the host sees a neutral controller and presses go to the menu.
+static void testHostStreamMenu()
+{
+    SteamControllerHost host;
+    SteamControllerHost::setActiveGamepadMask(1);
+    SteamHidDeviceInfo info;
+    info.productId = PRODUCT_PUCK;
+    info.interfaceNumber = 2;
+    auto link = std::make_shared<SteamControllerLink>(1008, info,
+        std::unique_ptr<SteamHidDevice>(new FakeDevice(std::make_shared<FakeState>())), SteamControllerConfig{}, 500, &host);
+    host.announce(0, link, link->generation());
+    g_HostStates.clear();
+    g_SdlEvents.clear();
+    auto send = [&](int flags, short stickY = 0) {
+        host.linkState(*link, link->generation(), flags, 0, 0, 0, stickY, 0, 0);
+    };
+    // The buttons of the only pending menu event, or -1
+    auto menuPress = [] {
+        const bool one = g_SdlEvents.size() == 1 && g_SdlEvents[0].type == SDL_USEREVENT
+            && g_SdlEvents[0].user.code == SDL_CODE_STEAM_CONTROLLER_MENU;
+        const int buttons = one ? (int)(uintptr_t)g_SdlEvents[0].user.data1 : -1;
+        g_SdlEvents.clear();
+        return buttons;
+    };
+
+    send(X_FLAG);
+    g_HostStates.clear();
+    SteamControllerHost::setMenuOpen(true);
+    check(g_HostStates.size() == 1 && g_HostStates[0].flags == 0, "opening the menu releases the host's buttons");
+    g_HostStates.clear();
+    send(X_FLAG);
+    check(g_SdlEvents.empty(), "a button held since before the menu opened is not a menu press");
+    send(0);
+    send(DOWN_FLAG);
+    check(menuPress() == DOWN_FLAG, "a press goes to the menu");
+    send(DOWN_FLAG);
+    check(g_SdlEvents.empty(), "a held button does not repeat");
+    send(0, 30000);
+    check(menuPress() == UP_FLAG, "the left stick moves the menu");
+    send(0, 15000);
+    send(0, 30000);
+    check(g_SdlEvents.empty(), "a stick that has not returned to the center does not move the menu again");
+    send(0);
+    check(g_HostStates.empty(), "nothing reaches the host while the menu is open");
+
+    SteamControllerHost::notifyWindowFocus(false, false);
+    send(A_FLAG);
+    check(g_SdlEvents.empty() && g_HostStates.empty(), "an unfocused window takes no menu input");
+    SteamControllerHost::notifyWindowFocus(true, false);
+    check(g_HostStates.empty(), "focus regain does not reach the host while the menu is open");
+    send(0);
+    send(B_FLAG);
+    check(menuPress() == B_FLAG, "menu input resumes with focus");
+
+    SteamControllerHost::setMenuOpen(false);
+    check(g_HostStates.size() == 1 && g_HostStates[0].flags == 0, "the button that closed the menu is hidden from the host");
+    g_HostStates.clear();
+    send(B_FLAG | X_FLAG);
+    check(g_HostStates.size() == 1 && g_HostStates[0].flags == X_FLAG, "other buttons work while it is still held");
+    send(0);
+    g_HostStates.clear();
+    send(B_FLAG);
+    check(g_HostStates.size() == 1 && g_HostStates[0].flags == B_FLAG, "a new press reaches the host");
+    check(g_SdlEvents.empty(), "a closed menu gets no input");
+    host.retire(link, 0, 0);
+}
+
 // Focus transitions and the pads/IMU: a finger held across the change (or set down while
 // unfocused) gets a fresh DOWN on regain rather than a MOVE the host would reject after
 // CANCEL_ALL; the gyro is zeroed on loss and the current sample is resent on regain even when
@@ -1717,6 +1784,7 @@ int main()
         testHostFocusPolicy();
         testHostQuitCombo();
         testHostCustomHotkeys();
+        testHostStreamMenu();
         testHostFocusTouchAndMotion();
         testBle();
         testBleHapticKnobs();

@@ -22,6 +22,8 @@
 #define SDL_CODE_STEAM_CONTROLLER_QUIT 107
 // data1 holds the GamepadHotkeys::Action. Disconnecting has its own code above.
 #define SDL_CODE_STEAM_CONTROLLER_HOTKEY 108
+// data1 holds the GamepadHotkeys::Button flags that were pressed while the stream menu is open.
+#define SDL_CODE_STEAM_CONTROLLER_MENU 109
 
 class SteamControllerHost : public SteamControllerLink::Listener {
 public:
@@ -59,6 +61,9 @@ public:
     // replayed on regain. Transport, keep-alives and host feedback are untouched.
     static void notifyWindowFocus(bool focused, bool backgroundGamepad);
     static bool inputSuppressed();
+    // While the stream menu is open, buttons go to the streaming loop as
+    // SDL_CODE_STEAM_CONTROLLER_MENU events, and the host sees a neutral controller.
+    static void setMenuOpen(bool open);
 
     // ----- SteamControllerLink::Listener (driver threads) -----
     void linkConnected(SteamControllerLink& link, int generation) override;

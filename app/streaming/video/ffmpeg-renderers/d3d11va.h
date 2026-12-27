@@ -72,6 +72,7 @@ public:
     virtual bool restoreFixedPresentation(VrrFallbackReason reason) override;
 
     virtual void notifyOverlayUpdated(Overlay::OverlayType) override;
+    bool supportsMenu() const override { return true; }
     virtual bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO stateInfo) override;
     virtual int getRendererAttributes() override;
     virtual int getDecoderCapabilities() override;

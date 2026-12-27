@@ -85,6 +85,11 @@ void SdlInputHandler::sendGamepadState(GamepadState* state)
 {
     SDL_assert(m_GamepadMask == 0x1 || m_MultiController);
 
+    if (s_MenuOpen) {
+        // The host sees nothing pressed until the menu closes
+        return;
+    }
+
     // Handle Select+PS as the clickpad button on PS4/5 controllers without a clickpad mapping
     int buttons = state->buttons;
     if (state->clickpadButtonEmulationEnabled) {
@@ -182,6 +187,10 @@ Uint32 SdlInputHandler::mouseEmulationTimerCallback(Uint32 interval, void *param
 {
     auto gamepad = reinterpret_cast<GamepadState*>(param);
 
+    if (s_MenuOpen) {
+        return interval;
+    }
+
     int rawX;
     int rawY;
 
@@ -271,6 +280,11 @@ void SdlInputHandler::handleControllerAxisEvent(SDL_ControllerAxisEvent* event)
         SDL_PeepEvents(&nextEvent, 1, SDL_GETEVENT, SDL_CONTROLLERAXISMOTION, SDL_CONTROLLERAXISMOTION);
     }
 
+    if (s_MenuOpen) {
+        handleMenuStick(state);
+        return;
+    }
+
     // Only send the gamepad state to the host if it's not in mouse emulation mode
     if (state->mouseEmulationTimer == 0) {
         sendGamepadState(state);
@@ -307,9 +321,25 @@ void SdlInputHandler::performGamepadHotkey(int action)
         Session::get()->getOverlayManager().setTimingGraphState(
             !Session::get()->getOverlayManager().isTimingGraphEnabled());
         break;
+    case GamepadHotkeys::ToggleMenu:
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Detected stream menu toggle gamepad combo");
+
+        Session::get()->toggleMenu();
+        break;
     default:
         break;
     }
+}
+
+void SdlInputHandler::releaseGamepadMouseButtons(GamepadState* state)
+{
+    for (int button : GamepadHotkeys::SdlButtonMap) {
+        if (state->mouseButtonsDown & button) {
+            LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, mouseButtonForGamepadButton(button));
+        }
+    }
+    state->mouseButtonsDown = 0;
 }
 
 void SdlInputHandler::toggleMouseEmulation(GamepadState* state)
@@ -319,12 +349,7 @@ void SdlInputHandler::toggleMouseEmulation(GamepadState* state)
         state->mouseEmulationTimer = 0;
 
         // Other hotkey buttons can still be holding a mouse button down
-        for (int button : GamepadHotkeys::SdlButtonMap) {
-            if (state->mouseButtonsDown & button) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, mouseButtonForGamepadButton(button));
-            }
-        }
-        state->mouseButtonsDown = 0;
+        releaseGamepadMouseButtons(state);
 
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Mouse emulation deactivated");
@@ -361,28 +386,33 @@ Uint32 SdlInputHandler::touchpadMessageTimerCallback(Uint32, void* param)
     return 0;
 }
 
+void SdlInputHandler::liftTouchpadFingers(GamepadState* state)
+{
+    for (int finger = 0; finger < 32; ++finger) {
+        if (state->touchpadFingersDown & ~state->touchpadFingersIgnored & (1u << finger)) {
+            LiSendControllerTouchEvent2((uint8_t)state->index, LI_TOUCH_EVENT_UP, 0, finger, 0, 0, 0);
+        }
+    }
+}
+
 void SdlInputHandler::toggleTouchpadMouse(GamepadState* state)
 {
     releaseTouchpadMouse(state);
 
     state->touchpadMouseActive = !state->touchpadMouseActive;
     state->touchpadMouse = {};
-    state->touchpadFingersIgnored = state->touchpadFingersDown;
     if (state->touchpadMouseActive) {
         state->hiddenButtons |= TOUCHPAD_FLAG;
 #if SDL_VERSION_ATLEAST(2, 0, 14)
         // The host won't see these fingers lift, so lift them now
-        for (int finger = 0; finger < 32; ++finger) {
-            if (state->touchpadFingersDown & (1u << finger)) {
-                LiSendControllerTouchEvent2((uint8_t)state->index, LI_TOUCH_EVENT_UP, 0, finger, 0, 0, 0);
-            }
-        }
+        liftTouchpadFingers(state);
 #endif
     }
     else if (!(state->heldButtons & TOUCHPAD_FLAG)) {
         // If the touchpad is still pressed, it stays hidden until it is released
         state->hiddenButtons &= ~TOUCHPAD_FLAG;
     }
+    state->touchpadFingersIgnored = state->touchpadFingersDown;
     updateSentButtons(state);
 
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -462,6 +492,19 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
         state->heldButtons |= button;
         updateSentButtons(state);
 
+        if (s_MenuOpen) {
+            // Hotkeys keep working. Turning the touchpad into a mouse has no use here.
+            const int hotkey = GamepadHotkeys::pressedAction(m_GamepadHotkeys, state->heldButtons);
+            if (hotkey == GamepadHotkeys::NoAction) {
+                handleMenuButtons(button, menuHint(state));
+            }
+            else if (hotkey != GamepadHotkeys::Disconnect || qgetenv("NO_GAMEPAD_QUIT") != "1") {
+                performGamepadHotkey(hotkey);
+                Session::get()->updateMenu();
+            }
+            return;
+        }
+
         if ((button & mouseHotkey) && (state->heldButtons & mouseHotkey) == mouseHotkey) {
             state->mouseHotkeyHeld = true;
             state->mouseHotkeyDownTime = SDL_GetTicks();
@@ -516,9 +559,9 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
         state->heldButtons &= ~button;
         if (button == TOUCHPAD_FLAG) {
             releaseTouchpadMouse(state);
-            if (!state->touchpadMouseActive) {
-                state->hiddenButtons &= ~TOUCHPAD_FLAG;
-            }
+        }
+        if (button != TOUCHPAD_FLAG || !state->touchpadMouseActive) {
+            state->hiddenButtons &= ~button;
         }
         updateSentButtons(state);
 
@@ -546,7 +589,7 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
 void SdlInputHandler::handleControllerSensorEvent(SDL_ControllerSensorEvent* event)
 {
     GamepadState* state = findStateForGamepad(event->which);
-    if (state == NULL) {
+    if (state == NULL || s_MenuOpen) {
         return;
     }
 
@@ -607,6 +650,11 @@ void SdlInputHandler::handleControllerTouchpadEvent(SDL_ControllerTouchpadEvent*
     }
     else if (eventType == LI_TOUCH_EVENT_UP) {
         state->touchpadFingersDown &= ~fingerBit;
+    }
+    if (s_MenuOpen) {
+        // A finger that touches the pad while the menu is open stays ignored until it lifts
+        state->touchpadFingersIgnored |= state->touchpadFingersDown;
+        return;
     }
     if (state->touchpadFingersIgnored & fingerBit) {
         return;

@@ -11,12 +11,14 @@
 #include "SDL_compat.h"
 #include <SDL_ttf.h>
 #include "timinggraph.h"
+#include "streammenu.h"
 
 namespace Overlay {
 
 enum OverlayType {
     OverlayDebug,
     OverlayStatusUpdate,
+    OverlayMenu,
     OverlayMax
 };
 
@@ -28,6 +30,8 @@ public:
     virtual ~IOverlayRenderer() = default;
 
     virtual void notifyOverlayUpdated(OverlayType type) = 0;
+    // The menu takes over the input, so it must never open where it can't be seen.
+    virtual bool supportsMenu() const { return false; }
 
     struct UpdateTiming {
         OverlayType type;
@@ -70,6 +74,9 @@ public:
     int getOverlayMaxTextLength();
     // For OverlayDebug, controls the stats text independently of the graph.
     void setOverlayState(OverlayType type, bool enabled);
+    // Shows the menu, or hides it with null.
+    void setMenu(std::shared_ptr<const MenuSnapshot> menu);
+    bool isMenuSupported();
     void setStatusMessage(StatusSource source, const std::string& text);
     SDL_Color getOverlayColor(OverlayType type);
     int getOverlayFontSize(OverlayType type);
@@ -99,7 +106,8 @@ private:
         SDL_Surface* surface = nullptr; // Atomic ownership transfer to renderer.
     } m_Overlays[OverlayMax];
     IOverlayRenderer* m_Renderer;
-    QByteArray m_FontData;
+    QByteArray m_FontData, m_MenuFontData;
+    std::shared_ptr<const MenuSnapshot> m_Menu;
     std::shared_ptr<const TimingGraphSnapshot> m_TimingGraph;
     bool m_StatsEnabled = false, m_TimingGraphEnabled = false;
     bool m_HdrOutput = false;
@@ -109,7 +117,7 @@ private:
     // Only renderer attachment and callbacks take this lock. Producers never
     // wait for rasterization, texture upload or renderer destruction.
     std::mutex m_RendererLock;
-    bool m_HaveRenderer = false, m_Stopping = false, m_TtfInitialized = false;
+    bool m_HaveRenderer = false, m_MenuSupported = false, m_Stopping = false, m_TtfInitialized = false;
     std::thread m_Worker;
 };
 

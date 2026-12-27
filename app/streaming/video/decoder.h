@@ -149,4 +149,6 @@ public:
     virtual void renderFrameOnMainThread() = 0;
     virtual void setHdrMode(bool enabled) = 0;
     virtual bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO info) = 0;
+    // For display to the user. Null if unknown.
+    virtual const char* rendererName() const { return nullptr; }
 };

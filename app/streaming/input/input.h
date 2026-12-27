@@ -9,6 +9,7 @@
 #include "touchpadmouse.h"
 #include "steamcontroller/steamcontrollersdl.h"
 
+#include <atomic>
 #include <memory>
 
 class SteamControllerHost;
@@ -60,6 +61,9 @@ struct GamepadState {
     float lastAccelEventData[SDL_arraysize(SDL_ControllerSensorEvent::data)];
     uint32_t lastAccelEventTime;
 #endif
+
+    // The direction that the left stick last moved in the stream menu: -1, 0 or 1
+    int menuStickDirection;
 
     int buttons;     // Sent to the host
     int heldButtons; // Before button mapping, for hotkeys and mouse control
@@ -145,6 +149,19 @@ public:
 
     void raiseAllKeys();
 
+    // While the stream menu is open, input controls it and the host sees nothing pressed.
+    void setMenuOpen(bool open);
+
+    void toggleMouseMode();
+
+    // Names the buttons of the controller in use, or the keys
+    const char* currentMenuHint();
+
+    bool isAbsoluteMouseMode() const { return m_AbsoluteMouseMode; }
+
+    // SDL_CODE_STEAM_CONTROLLER_MENU: buttons pressed on a Steam Controller (2026) while the menu is open.
+    void handleSteamControllerMenuButtons(int buttons);
+
     void notifyMouseLeave();
 
     void notifyFocusLost();
@@ -180,6 +197,7 @@ private:
         KeyComboQuitAndExit,
         KeyComboToggleKeyboardGrab,
         KeyComboToggleTimingGraph,
+        KeyComboToggleMenu,
         KeyComboMax
     };
 
@@ -224,6 +242,18 @@ private:
 
     void performSpecialKeyCombo(KeyCombo combo);
 
+    void handleMenuKey(SDL_KeyboardEvent* event);
+
+    void handleMenuButtons(int buttons, const char* hint);
+
+    void handleMenuStick(GamepadState* state);
+
+    const char* menuHint(GamepadState* state);
+
+    void releaseGamepadMouseButtons(GamepadState* state);
+
+    void liftTouchpadFingers(GamepadState* state);
+
     static
     Uint32 longPressTimerCallback(Uint32 interval, void* param);
 
@@ -254,6 +284,13 @@ private:
     bool m_PendingMouseButtonsAllUpOnVideoRegionLeave;
     bool m_PointerRegionLockActive;
     bool m_PointerRegionLockToggledByUser;
+
+    // Read by the mouse emulation timer
+    static std::atomic<bool> s_MenuOpen;
+    // Pressed while the menu was open. The host must not see their release.
+    QSet<int> m_MenuKeys;
+    uint32_t m_MenuMouseButtons;
+    QSet<SDL_FingerID> m_MenuFingers;
 
     int m_GamepadMask;
     GamepadState m_GamepadState[MAX_GAMEPADS];

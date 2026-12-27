@@ -30,6 +30,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_PendingMouseButtonsAllUpOnVideoRegionLeave(false),
       m_PointerRegionLockActive(false),
       m_PointerRegionLockToggledByUser(false),
+      m_MenuMouseButtons(0),
       m_FakeMouseCaptureActive(false),
       m_KeyboardCaptureActive(false),
       m_CaptureSystemKeysMode(prefs.captureSysKeysMode),
@@ -146,6 +147,13 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     m_SpecialKeyCombos[KeyComboToggleTimingGraph].keyCode = SDLK_f;
     m_SpecialKeyCombos[KeyComboToggleTimingGraph].scanCode = SDL_SCANCODE_F;
     m_SpecialKeyCombos[KeyComboToggleTimingGraph].enabled = true;
+
+    m_SpecialKeyCombos[KeyComboToggleMenu].keyCombo = KeyComboToggleMenu;
+    m_SpecialKeyCombos[KeyComboToggleMenu].keyCode = SDLK_o;
+    m_SpecialKeyCombos[KeyComboToggleMenu].scanCode = SDL_SCANCODE_O;
+    m_SpecialKeyCombos[KeyComboToggleMenu].enabled = true;
+
+    s_MenuOpen = false;
 
     m_OldIgnoreDevices = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES);
     m_OldIgnoreDevicesExcept = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT);
@@ -575,6 +583,20 @@ void SdlInputHandler::handleTouchFingerEvent(SDL_TouchFingerEvent* event)
     // to tell them apart.
     return;
 #endif
+
+    // The host must not see the release of a finger that touched the menu
+    if (event->type == SDL_FINGERUP && m_MenuFingers.remove(event->fingerId)) {
+        return;
+    }
+    if (s_MenuOpen && event->type != SDL_FINGERUP) {
+        if (event->type == SDL_FINGERDOWN) {
+            m_MenuFingers.insert(event->fingerId);
+        }
+        return;
+    }
+    if (m_MenuFingers.contains(event->fingerId)) {
+        return;
+    }
 
     if (m_AbsoluteTouchMode) {
         handleAbsoluteFingerEvent(event);

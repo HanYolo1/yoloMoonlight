@@ -19,6 +19,9 @@ struct Entry {
     // The last state the link reported under this announcement, replayed when input resumes.
     bool haveState = false;
     int pressedHotkey = GamepadHotkeys::NoAction;
+    int heldButtons = 0;     // Before button mapping
+    int hiddenButtons = 0;   // Held when the menu closed: hidden from the host until released
+    int menuButtons = 0;     // The last state that the menu acted on
     int buttonFlags = 0;
     uint8_t lt = 0, rt = 0;
     short lsX = 0, lsY = 0, rsX = 0, rsY = 0;
@@ -30,6 +33,7 @@ struct Registry {
     std::mutex mutex;
     bool alive = false;
     bool suppressed = false;      // window unfocused with background gamepad input off
+    bool menuOpen = false;        // the stream menu takes the input
     uint16_t mask = 0;
     GamepadHotkeys::Bindings hotkeys;
     GamepadHotkeys::ButtonMapping mapping;
@@ -68,7 +72,8 @@ void discardPendingHotkeyEvents()
     SDL_FilterEvents([](void*, SDL_Event* event) -> int {
         return event->type != SDL_USEREVENT ||
                (event->user.code != SDL_CODE_STEAM_CONTROLLER_QUIT &&
-                event->user.code != SDL_CODE_STEAM_CONTROLLER_HOTKEY);
+                event->user.code != SDL_CODE_STEAM_CONTROLLER_HOTKEY &&
+                event->user.code != SDL_CODE_STEAM_CONTROLLER_MENU);
     }, nullptr);
 }
 
@@ -88,6 +93,47 @@ int findPressedHotkey(const GamepadHotkeys::Bindings& hotkeys, int buttonFlags)
     return GamepadHotkeys::NoAction;
 }
 
+// The buttons that the menu sees: the real ones, plus the left stick as up or down.
+int menuButtons(const Entry& e, int previous)
+{
+    using namespace GamepadHotkeys;
+    int buttons = e.heldButtons & AllButtons;
+    if (e.lsY > ((previous & Up) ? 10000 : 20000)) buttons |= Up;
+    if (e.lsY < -((previous & Down) ? 10000 : 20000)) buttons |= Down;
+    return buttons;
+}
+
+// Under the registry mutex: input starts or stops reaching the host.
+void setForwarding(const Registry& r, bool forward)
+{
+    for (const Entry& e : r.entries) {
+        if (!forward) {
+            // A button, stick or finger held across the focus change must not stay down on the
+            // host: neutral state, and every touch of both pads cancelled.
+            LiSendMultiControllerEvent((short)e.number, (short)r.mask, 0, 0, 0, 0, 0, 0, 0);
+            LiSendControllerTouchEvent2((uint8_t)e.number, LI_TOUCH_EVENT_CANCEL_ALL, 0, 0, 0.0f, 0.0f, 0.0f);
+            LiSendControllerTouchEvent2((uint8_t)e.number, LI_TOUCH_EVENT_CANCEL_ALL, 1, 0, 0.0f, 0.0f, 0.0f);
+            if (e.gyroSeen) {
+                // The host keeps the last gyro sample alive with fresh timestamps, so an always-on
+                // gyro mapping would keep turning: an unfocused controller is not rotating as far
+                // as the host is concerned (common-c's input stream sends zero gyro the same way).
+                LiSendControllerMotionEvent((uint8_t)e.number, LI_MOTION_TYPE_GYRO, 0.0f, 0.0f, 0.0f);
+            }
+        }
+        else {
+            if (e.haveState && e.pressedHotkey == GamepadHotkeys::NoAction) {
+                // The controller may have moved while nothing was forwarded: resume from its last state.
+                LiSendMultiControllerEvent((short)e.number, (short)r.mask, e.buttonFlags, e.lt, e.rt, e.lsX, e.lsY, e.rsX, e.rsY);
+            }
+            // The host cancelled every contact and the decoder's dedup moved on while nothing was
+            // forwarded: the link's next report resends its state, a fresh DOWN for every finger
+            // on the pads (held across the change or begun while unfocused) and the current
+            // motion sample. Lock-free, so it is safe to request under the registry mutex.
+            e.link->requestInputReset();
+        }
+    }
+}
+
 }
 
 SteamControllerHost::SteamControllerHost(const GamepadHotkeys::Bindings& hotkeys,
@@ -99,6 +145,7 @@ SteamControllerHost::SteamControllerHost(const GamepadHotkeys::Bindings& hotkeys
     r.hotkeys = hotkeys;
     // The face button swap applies to SDL controllers only
     r.mapping = GamepadHotkeys::resolveMapping(mapping, false);
+    r.menuOpen = false;
     r.suppressed = false;   // a new session starts from the focus notifications it receives
 }
 
@@ -265,32 +312,25 @@ void SteamControllerHost::notifyWindowFocus(bool focused, bool backgroundGamepad
         // mutex held, cancel pending shortcuts before any more reports can be handled.
         discardPendingHotkeyEvents();
     }
-    for (const Entry& e : r.entries) {
-        if (suppress) {
-            // A button, stick or finger held across the focus change must not stay down on the
-            // host: neutral state, and every touch of both pads cancelled.
-            LiSendMultiControllerEvent((short)e.number, (short)r.mask, 0, 0, 0, 0, 0, 0, 0);
-            LiSendControllerTouchEvent2((uint8_t)e.number, LI_TOUCH_EVENT_CANCEL_ALL, 0, 0, 0.0f, 0.0f, 0.0f);
-            LiSendControllerTouchEvent2((uint8_t)e.number, LI_TOUCH_EVENT_CANCEL_ALL, 1, 0, 0.0f, 0.0f, 0.0f);
-            if (e.gyroSeen) {
-                // The host keeps the last gyro sample alive with fresh timestamps, so an always-on
-                // gyro mapping would keep turning: an unfocused controller is not rotating as far
-                // as the host is concerned (common-c's input stream sends zero gyro the same way).
-                LiSendControllerMotionEvent((uint8_t)e.number, LI_MOTION_TYPE_GYRO, 0.0f, 0.0f, 0.0f);
-            }
-        }
+    // The host already sees a neutral controller while the menu is open
+    if (!r.menuOpen) setForwarding(r, !suppress);
+}
+
+void SteamControllerHost::setMenuOpen(bool open)
+{
+    Registry& r = registry();
+    std::lock_guard<std::mutex> lock(r.mutex);
+    if (r.menuOpen == open) return;
+    r.menuOpen = open;
+    if (!r.alive) return;
+    for (Entry& e : r.entries) {
+        if (open) e.menuButtons = menuButtons(e, 0);
         else {
-            if (e.haveState && e.pressedHotkey == GamepadHotkeys::NoAction) {
-                // The controller may have moved while nothing was forwarded: resume from its last state.
-                LiSendMultiControllerEvent((short)e.number, (short)r.mask, e.buttonFlags, e.lt, e.rt, e.lsX, e.lsY, e.rsX, e.rsY);
-            }
-            // The host cancelled every contact and the decoder's dedup moved on while nothing was
-            // forwarded: the link's next report resends its state, a fresh DOWN for every finger
-            // on the pads (held across the change or begun while unfocused) and the current
-            // motion sample. Lock-free, so it is safe to request under the registry mutex.
-            e.link->requestInputReset();
+            e.hiddenButtons = e.heldButtons & GamepadHotkeys::AllButtons;
+            e.buttonFlags = GamepadHotkeys::mapButtons(r.mapping, e.heldButtons & ~e.hiddenButtons);
         }
     }
+    if (!r.suppressed) setForwarding(r, !open);
 }
 
 bool SteamControllerHost::inputSuppressed()
@@ -321,8 +361,10 @@ void SteamControllerHost::linkState(SteamControllerLink& link, int generation, i
     if (e == nullptr) return;
     const int hotkey = findPressedHotkey(r.hotkeys, buttonFlags);
     const int previousHotkey = e->pressedHotkey;
+    e->heldButtons = buttonFlags;
+    e->hiddenButtons &= buttonFlags;
     // Hotkeys use the real buttons. Everything after this uses what the host should see.
-    buttonFlags = GamepadHotkeys::mapButtons(r.mapping, buttonFlags);
+    buttonFlags = GamepadHotkeys::mapButtons(r.mapping, buttonFlags & ~e->hiddenButtons);
     // Remember the current state while suppressed; focus regain replays it unless
     // it contains a hotkey combination.
     e->haveState = true;
@@ -348,6 +390,20 @@ void SteamControllerHost::linkState(SteamControllerLink& link, int generation, i
             }
             SDL_PushEvent(&event);
         }
+        if (r.menuOpen) e->menuButtons = menuButtons(*e, e->menuButtons);
+        return;
+    }
+    if (r.menuOpen) {
+        const int buttons = menuButtons(*e, e->menuButtons);
+        const int pressed = buttons & ~e->menuButtons;
+        e->menuButtons = buttons;
+        if (pressed != 0) {
+            SDL_Event event = {};
+            event.type = SDL_USEREVENT;
+            event.user.code = SDL_CODE_STEAM_CONTROLLER_MENU;
+            event.user.data1 = (void*)(uintptr_t)pressed;
+            SDL_PushEvent(&event);
+        }
         return;
     }
     LiSendMultiControllerEvent((short)e->number, (short)r.mask, buttonFlags, lt, rt, lsX, lsY, rsX, rsY);
@@ -359,7 +415,7 @@ void SteamControllerHost::linkTouch(SteamControllerLink& link, int generation, u
     Registry& r = registry();
     std::lock_guard<std::mutex> lock(r.mutex);
     int number = r.alive ? r.numberFor(link, generation) : -1;
-    if (number < 0 || r.suppressed) return;
+    if (number < 0 || r.suppressed || r.menuOpen) return;
     LiSendControllerTouchEvent2((uint8_t)number, eventType, touchpadIndex, pointerId, x, y, pressure);
 }
 
@@ -370,7 +426,7 @@ void SteamControllerHost::linkMotion(SteamControllerLink& link, int generation, 
     Entry* e = r.alive ? r.find(link, generation) : nullptr;
     if (e == nullptr) return;
     if (motionType == LI_MOTION_TYPE_GYRO) e->gyroSeen = true;
-    if (r.suppressed) return;
+    if (r.suppressed || r.menuOpen) return;
     LiSendControllerMotionEvent((uint8_t)e->number, motionType, x, y, z);
 }
 

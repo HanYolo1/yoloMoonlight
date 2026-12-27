@@ -233,7 +233,9 @@ SOURCES += \
     path.cpp \
     settings/mappingmanager.cpp \
     gui/sdlgamepadkeynavigation.cpp \
+    streaming/input/streammenuinput.cpp \
     streaming/video/overlaymanager.cpp \
+    streaming/video/streammenu.cpp \
     streaming/vrrratepolicy.cpp \
     streaming/video/pyrowave/pyrowavecalibrator.cpp \
     backend/systemproperties.cpp \
@@ -313,6 +315,8 @@ HEADERS += \
     settings/mappingmanager.h \
     gui/sdlgamepadkeynavigation.h \
     streaming/video/overlaymanager.h \
+    streaming/video/streammenu.h \
+    diagnostics/sessionlog.h \
     streaming/video/clientpacingwarning.h \
     streaming/video/pyrowave/pyrowavepacketlosswarning.h \
     backend/systemproperties.h \

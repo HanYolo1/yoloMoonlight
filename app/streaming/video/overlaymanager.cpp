@@ -1,5 +1,6 @@
 #include "overlaymanager.h"
 #include "path.h"
+#include <QFile>
 #include <exception>
 #include <cmath>
 #include <cstdio>
@@ -11,7 +12,7 @@
 using namespace Overlay;
 
 namespace {
-constexpr int baseFontSize(OverlayType type) { return type == OverlayDebug ? 20 : 36; }
+constexpr int baseFontSize(OverlayType type) { return type == OverlayDebug ? 20 : type == OverlayMenu ? 26 : 36; }
 
 // Keep every row and graph lane, shrinking the complete CPU surface only when
 // needed. This leaves graph-only and already-fitting overlays at native size.
@@ -452,6 +453,11 @@ OverlayManager::OverlayManager() :
     m_Renderer(nullptr),
     m_FontData(Path::readDataFile("ModeSeven.ttf"))
 {
+    // The menu uses the same font as the rest of the interface
+    QFile menuFont(":/fonts/Inter.ttf");
+    m_MenuFontData = menuFont.open(QIODevice::ReadOnly) ? menuFont.readAll() : m_FontData;
+    m_Overlays[OverlayType::OverlayMenu].fontSize = baseFontSize(OverlayMenu);
+
     m_Overlays[OverlayType::OverlayDebug].color = {0xD4, 0xFF, 0x00, 0xFF};
     m_Overlays[OverlayType::OverlayDebug].fontSize = baseFontSize(OverlayDebug);
 
@@ -534,6 +540,27 @@ void OverlayManager::setTimingGraphState(bool enabled)
         overlay.queued = std::chrono::steady_clock::now();
     }
     m_WorkReady.notify_one();
+}
+
+void OverlayManager::setMenu(std::shared_ptr<const MenuSnapshot> menu)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_StateLock);
+        auto& overlay = m_Overlays[OverlayMenu];
+        if (!menu && !overlay.enabled) return;
+        overlay.enabled = menu != nullptr;
+        m_Menu = std::move(menu);
+        ++overlay.revision;
+        overlay.dirty = true;
+        overlay.queued = std::chrono::steady_clock::now();
+    }
+    m_WorkReady.notify_one();
+}
+
+bool OverlayManager::isMenuSupported()
+{
+    std::lock_guard<std::mutex> lock(m_StateLock);
+    return m_MenuSupported && m_TtfInitialized;
 }
 
 void OverlayManager::setStatusMessage(StatusSource source, const std::string& text)
@@ -701,6 +728,7 @@ void OverlayManager::setOverlayRenderer(IOverlayRenderer* renderer)
         std::lock_guard<std::mutex> stateLock(m_StateLock);
         m_Renderer = renderer;
         m_HaveRenderer = renderer != nullptr;
+        m_MenuSupported = renderer != nullptr && renderer->supportsMenu();
         m_HdrOutput = false; // Until the new renderer says otherwise
         for (auto& overlay : m_Overlays) {
             ++overlay.revision;
@@ -724,6 +752,7 @@ void OverlayManager::run()
         bool enabled, drawText, hdr;
         int fontSize, outputWidth, outputHeight;
         std::shared_ptr<const TimingGraphSnapshot> graph;
+        std::shared_ptr<const MenuSnapshot> menu;
         uint64_t revision;
         Clock::time_point queued;
         {
@@ -752,14 +781,16 @@ void OverlayManager::run()
             queued = overlay.queued;
             SDL_memcpy(text, overlay.text, sizeof(text));
             if (type == OverlayDebug && m_TimingGraphEnabled) graph = m_TimingGraph;
+            if (type == OverlayMenu) menu = m_Menu;
         }
         const auto started = Clock::now();
         auto& overlay = m_Overlays[type];
         SDL_Surface* surface = nullptr;
         const bool drawGraph = enabled && graph && graph->points.size() >= 2;
-        if (drawText || drawGraph) {
-            if ((!overlay.font || rasterFontSizes[type] != fontSize) && !m_FontData.isEmpty()) {
-                auto resized = TTF_OpenFontRW(SDL_RWFromConstMem(m_FontData.constData(), m_FontData.size()), 1, fontSize);
+        if (drawText || drawGraph || menu) {
+            const QByteArray& fontData = type == OverlayMenu ? m_MenuFontData : m_FontData;
+            if ((!overlay.font || rasterFontSizes[type] != fontSize) && !fontData.isEmpty()) {
+                auto resized = TTF_OpenFontRW(SDL_RWFromConstMem(fontData.constData(), int(fontData.size())), 1, fontSize);
                 if (!resized) continue;
                 if (overlay.font) TTF_CloseFont(overlay.font);
                 overlay.font = resized;
@@ -775,6 +806,10 @@ void OverlayManager::run()
                 if (!surface) continue; // Keep the last successful overlay on failure.
             }
             if (drawGraph && overlay.font) surface = composeTimingGraph(overlay.font, surface, *graph, scale);
+            if (menu && overlay.font) {
+                surface = renderStreamMenu(overlay.font, *menu, scale);
+                if (!surface) continue;
+            }
         }
         surface = fitToOutput(surface, outputWidth, outputHeight);
         if (hdr) convertToHdr10(surface);

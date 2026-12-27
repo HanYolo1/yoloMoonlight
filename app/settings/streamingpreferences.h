@@ -265,6 +265,7 @@ public:
         GH_TIMING_GRAPH = GamepadHotkeys::ToggleTimingGraph,
         GH_MOUSE = GamepadHotkeys::ToggleMouse,
         GH_TOUCHPAD = GamepadHotkeys::ToggleTouchpad,
+        GH_MENU = GamepadHotkeys::ToggleMenu,
     };
     Q_ENUM(GamepadHotkey)
     GamepadHotkeys::Bindings gamepadHotkeyBindings() const;

@@ -286,7 +286,7 @@ FocusScope {
         // Indexed by StreamingPreferences.GamepadHotkey
         actionNames: [qsTr("Disconnect from the stream"), qsTr("Show or hide performance stats"),
                       qsTr("Show or hide the frametime graph"), qsTr("Turn mouse control on or off"),
-                      qsTr("Use the touchpad as a trackpad")]
+                      qsTr("Use the touchpad as a trackpad"), qsTr("Open or close the stream menu")]
     }
     ControllerLayoutDialog {
         id: controllerLayoutDialog
@@ -2969,6 +2969,16 @@ FocusScope {
                     labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_DISCONNECT] }
                     description: qsTr("Press these controller buttons together while streaming to end the stream.") + " " +
                                  qsTr("Ctrl+Alt+Shift+Q does the same on a keyboard.")
+                }
+
+                GamepadHotkeyRow {
+                    objectName: "gamepadHotkeyMenu"
+                    width: parent.width
+                    action: StreamingPreferences.GH_MENU
+                    dialog: gamepadHotkeyDialog
+                    labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_MENU] }
+                    description: qsTr("Press these controller buttons together while streaming to see your settings, performance graphs and any errors over the game.") + " " +
+                                 qsTr("Ctrl+Alt+Shift+O does the same on a keyboard.")
                 }
 
                 GamepadHotkeyRow {

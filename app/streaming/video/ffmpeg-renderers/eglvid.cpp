@@ -213,6 +213,11 @@ void EGLRenderer::renderOverlay(Overlay::OverlayType type, int viewportWidth, in
             // Top left
             overlayRect.x = 0;
             overlayRect.y = viewportHeight - newSurface->h;
+        }
+        else if (type == Overlay::OverlayMenu) {
+            const SDL_Point position = Overlay::menuPosition(viewportWidth, viewportHeight, newSurface->w, newSurface->h);
+            overlayRect.x = position.x;
+            overlayRect.y = viewportHeight - newSurface->h - position.y;
         } else {
             SDL_assert(false);
         }

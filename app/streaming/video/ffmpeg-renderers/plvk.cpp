@@ -2994,6 +2994,12 @@ bool PlVkRenderer::renderMappedImage(pl_renderer renderer, const pl_frame& sourc
                 overlayParts[i].dst.x0 = 0;
                 overlayParts[i].dst.y0 = 0;
             }
+            else if (i == Overlay::OverlayMenu) {
+                const SDL_Point position = Overlay::menuPosition(int(targetFrame.crop.x1), int(targetFrame.crop.y1),
+                                                                 int(overlayParts[i].src.x1), int(overlayParts[i].src.y1));
+                overlayParts[i].dst.x0 = position.x;
+                overlayParts[i].dst.y0 = position.y;
+            }
             overlayParts[i].dst.x1 = overlayParts[i].dst.x0 + overlayParts[i].src.x1;
             overlayParts[i].dst.y1 = overlayParts[i].dst.y0 + overlayParts[i].src.y1;
 

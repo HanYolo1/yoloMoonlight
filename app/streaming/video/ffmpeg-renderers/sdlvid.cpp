@@ -249,6 +249,13 @@ void SdlRenderer::renderOverlay(Overlay::OverlayType type)
                 m_OverlayRects[type].x = 0;
                 m_OverlayRects[type].y = 0;
             }
+            else if (type == Overlay::OverlayMenu) {
+                SDL_Rect viewportRect;
+                SDL_RenderGetViewport(m_Renderer, &viewportRect);
+                const SDL_Point position = Overlay::menuPosition(viewportRect.w, viewportRect.h, newSurface->w, newSurface->h);
+                m_OverlayRects[type].x = position.x;
+                m_OverlayRects[type].y = position.y;
+            }
 
             m_OverlayRects[type].w = newSurface->w;
             m_OverlayRects[type].h = newSurface->h;

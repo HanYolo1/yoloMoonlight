@@ -666,7 +666,7 @@ void VAAPIRenderer::notifyOverlayUpdated(Overlay::OverlayType type)
     AVVAAPIDeviceContext* vaDeviceContext = (AVVAAPIDeviceContext*)deviceContext->hwctx;
     VAStatus status;
 
-    if (m_OverlayFormat.fourcc == 0) {
+    if (m_OverlayFormat.fourcc == 0 || type == Overlay::OverlayMenu) {
         // We already logged for this in isDirectRenderingSupported()
         return;
     }
