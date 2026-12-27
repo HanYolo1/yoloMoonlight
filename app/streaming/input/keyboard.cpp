@@ -70,14 +70,13 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Detected mouse mode toggle combo");
 
-        // Uncapture input
-        setCaptureActive(false);
+        toggleMouseMode();
+        break;
 
-        // Toggle mouse mode
-        m_AbsoluteMouseMode = !m_AbsoluteMouseMode;
-
-        // Recapture input
-        setCaptureActive(true);
+    case KeyComboToggleMenu:
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Detected stream menu toggle combo");
+        Session::get()->toggleMenu();
         break;
 
     case KeyComboToggleCursorHide:
@@ -104,6 +103,10 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
     {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Detected type clipboard text combo");
+
+        if (s_MenuOpen) {
+            break;
+        }
 
         // Force raise all keys to ensure that none of them interfere
         // with the text we're going to type.
@@ -181,13 +184,29 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
     }
 }
 
+void SdlInputHandler::toggleMouseMode()
+{
+    // Uncapture input
+    setCaptureActive(false);
+
+    // Toggle mouse mode
+    m_AbsoluteMouseMode = !m_AbsoluteMouseMode;
+
+    // Recapture input
+    setCaptureActive(true);
+}
+
 void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
 {
     short keyCode;
     char modifiers;
     bool shouldNotConvertToScanCodeOnServer = false;
 
-    if (event->repeat) {
+    if (event->repeat && s_MenuOpen) {
+        handleMenuKey(event);
+        return;
+    }
+    else if (event->repeat) {
         // Ignore repeat key down events
         SDL_assert(event->state == SDL_PRESSED);
         return;
@@ -222,6 +241,11 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
                 return;
             }
         }
+    }
+
+    if (s_MenuOpen || (event->state == SDL_RELEASED && m_MenuKeys.contains(event->keysym.scancode))) {
+        handleMenuKey(event);
+        return;
     }
 
     // Set modifier flags

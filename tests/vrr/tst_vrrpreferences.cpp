@@ -51,6 +51,21 @@ private slots:
         QCOMPARE(changed.count(), 2);
     }
 
+    void menuHotkeyYieldsToAnEarlierChoice()
+    {
+        auto* prefs = StreamingPreferences::get();
+        const GamepadHotkeys::Bindings defaults;
+        const int menu = defaults.buttons[GamepadHotkeys::ToggleMenu];
+        prefs->reload();
+        QCOMPARE(prefs->gamepadHotkeyBindings().buttons[GamepadHotkeys::ToggleMenu], menu);
+
+        // Saved before the menu existed
+        QSettings().setValue("gamepadhotkeymouse", menu);
+        prefs->reload();
+        QCOMPARE(prefs->gamepadHotkeyBindings().buttons[GamepadHotkeys::ToggleMouse], menu);
+        QCOMPARE(prefs->gamepadHotkeyBindings().buttons[GamepadHotkeys::ToggleMenu], 0);
+    }
+
     void fsrJudderRepairIsIndependent()
     {
         auto* prefs = StreamingPreferences::get();

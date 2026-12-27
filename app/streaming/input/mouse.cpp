@@ -12,7 +12,19 @@ void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
         // Ignore synthetic mouse events
         return;
     }
-    else if (!isCaptureActive()) {
+
+    // The host must not see the release of a button that was pressed in the menu
+    const uint32_t menuButton = SDL_BUTTON(event->button);
+    if (event->state == SDL_RELEASED && (m_MenuMouseButtons & menuButton)) {
+        m_MenuMouseButtons &= ~menuButton;
+        return;
+    }
+    if (s_MenuOpen && event->state == SDL_PRESSED) {
+        m_MenuMouseButtons |= menuButton;
+        return;
+    }
+
+    if (!isCaptureActive()) {
         if (event->button == SDL_BUTTON_LEFT && event->state == SDL_RELEASED &&
                 isMouseInVideoRegion(event->x, event->y)) {
             // Capture the mouse again if clicked when unbound.
@@ -70,7 +82,7 @@ void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
 
 void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)
 {
-    if (!isCaptureActive()) {
+    if (!isCaptureActive() || s_MenuOpen) {
         // Not capturing
         return;
     }
@@ -156,7 +168,7 @@ void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)
 
 void SdlInputHandler::handleMouseWheelEvent(SDL_MouseWheelEvent* event)
 {
-    if (!isCaptureActive()) {
+    if (!isCaptureActive() || s_MenuOpen) {
         // Not capturing
         return;
     }

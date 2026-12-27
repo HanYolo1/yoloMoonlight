@@ -36,6 +36,7 @@ public:
     virtual void renderFrameOnMainThread() override;
     virtual void setHdrMode(bool enabled) override;
     virtual bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO info) override;
+    const char* rendererName() const override;
 
     virtual IFFmpegRenderer* getBackendRenderer();
 #ifdef Q_OS_DARWIN
@@ -67,6 +68,7 @@ private:
 
     bool finishRenderInitialization(PDECODER_PARAMETERS params);
 
+    void recordPerformanceSample();
     void stringifyVideoStats(VIDEO_STATS& stats, char* output, int length, bool detailed = false);
     void stringifyVideoStatsBody(VIDEO_STATS& stats, char* output, int length, bool detailed);
 

@@ -668,6 +668,11 @@ void DXVA2Renderer::notifyOverlayUpdated(Overlay::OverlayType type)
         renderRect.x = 0;
         renderRect.y = 0;
     }
+    else if (type == Overlay::OverlayMenu) {
+        const SDL_Point position = Overlay::menuPosition(m_DisplayWidth, m_DisplayHeight, newSurface->w, newSurface->h);
+        renderRect.x = position.x;
+        renderRect.y = position.y;
+    }
 
     renderRect.w = newSurface->w;
     renderRect.h = newSurface->h;

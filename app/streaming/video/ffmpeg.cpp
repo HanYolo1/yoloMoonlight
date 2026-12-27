@@ -1245,6 +1245,31 @@ void FFmpegVideoDecoder::finalizeActiveVideoStats()
     SDL_zero(m_ActiveWndVideoStats);
 }
 
+const char* FFmpegVideoDecoder::rendererName() const
+{
+    return m_FrontendRenderer != nullptr ? m_FrontendRenderer->getRendererName() : nullptr;
+}
+
+void FFmpegVideoDecoder::recordPerformanceSample()
+{
+    VIDEO_STATS stats = {};
+    addVideoStats(m_ActiveWndVideoStats, stats);
+    const auto average = [](double total, double count) { return count > 0 ? float(total / count) : 0.0f; };
+
+    Overlay::PerformanceSample sample;
+    sample.receivedFps = float(stats.receivedFps);
+    sample.renderedFps = float(stats.renderedFps);
+    sample.networkMs = float(stats.lastRtt);
+    sample.hostMs = average(stats.totalHostProcessingLatency / 10.0, stats.framesWithHostProcessingLatency);
+    sample.decodeMs = average(stats.totalDecodeTimeUs / 1000.0, stats.decodedFrames);
+    sample.queueMs = average(stats.totalQueuePacingTimeUs / 1000.0, stats.renderedFrames);
+    sample.renderMs = average(stats.totalRenderingTimeUs / 1000.0, stats.renderedFrames);
+    sample.megabits = float(m_BwTracker.GetAverageMbps());
+    sample.networkLossPercent = average(stats.networkDroppedFrames * 100.0, stats.totalFrames);
+    sample.pacingLossPercent = average(stats.pacerDroppedFrames * 100.0, stats.decodedFrames);
+    Session::get()->performanceHistory().add(sample);
+}
+
 void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, int length, bool detailed)
 {
     if (length <= 0) return;
@@ -3263,6 +3288,11 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
             Session::get()->getOverlayManager().updateOverlayText(Overlay::OverlayDebug, text,
                 m_Pacer && Session::get()->getOverlayManager().isTimingGraphEnabled() ?
                     m_Pacer->timingGraphSnapshot() : Overlay::TimingGraphSnapshot{});
+        }
+
+        // The in-stream menu graphs the last minute, whenever it is opened
+        if (!m_TestOnly) {
+            recordPerformanceSample();
         }
 
         // Accumulate these values into the global stats

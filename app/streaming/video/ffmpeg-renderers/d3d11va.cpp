@@ -1947,6 +1947,11 @@ bool D3D11VARenderer::createOverlayVertexBuffer(Overlay::OverlayType type, int w
         renderRect.x = 0;
         renderRect.y = m_DisplayHeight - height;
     }
+    else if (type == Overlay::OverlayMenu) {
+        const SDL_Point position = Overlay::menuPosition(m_DisplayWidth, m_DisplayHeight, width, height);
+        renderRect.x = position.x;
+        renderRect.y = m_DisplayHeight - height - position.y;
+    }
 
     renderRect.w = width;
     renderRect.h = height;

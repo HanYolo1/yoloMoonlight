@@ -618,6 +618,12 @@ public:
                     renderRect.x = 0;
                     renderRect.y = m_LastDrawableHeight - overlayTexture.height;
                 }
+                else if (i == Overlay::OverlayMenu) {
+                    const SDL_Point position = Overlay::menuPosition(m_LastDrawableWidth, m_LastDrawableHeight,
+                                                                     (int)overlayTexture.width, (int)overlayTexture.height);
+                    renderRect.x = position.x;
+                    renderRect.y = m_LastDrawableHeight - (int)overlayTexture.height - position.y;
+                }
 
                 renderRect.w = overlayTexture.width;
                 renderRect.h = overlayTexture.height;
@@ -1193,6 +1199,8 @@ public:
 
         return true;
     }}
+
+    bool supportsMenu() const override { return true; }
 
     virtual void notifyOverlayUpdated(Overlay::OverlayType type) override
     { @autoreleasepool {

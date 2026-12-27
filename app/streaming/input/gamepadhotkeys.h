@@ -42,6 +42,7 @@ enum Action {
     ToggleMouse,
     // Switches a PlayStation touchpad between the game and the host's mouse.
     ToggleTouchpad,
+    ToggleMenu,
     ActionCount
 };
 
@@ -53,6 +54,7 @@ struct Bindings {
         Select | LeftShoulder | RightShoulder | Y,
         Start,
         Select | Touchpad,
+        Select | LeftShoulder | RightShoulder | A,
     };
 };
 

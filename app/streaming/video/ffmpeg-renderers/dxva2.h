@@ -18,6 +18,7 @@ public:
     virtual void renderFrame(AVFrame* frame) override;
     void renderFrameWithCaptureTiming(AVFrame* frame, const CapturePresentObserver& observer) override;
     virtual void notifyOverlayUpdated(Overlay::OverlayType type) override;
+    bool supportsMenu() const override { return true; }
     virtual int getDecoderColorspace() override;
     virtual int getDecoderCapabilities() override;
 

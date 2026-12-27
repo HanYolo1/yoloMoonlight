@@ -55,6 +55,9 @@ namespace DrmDefs
     };
 }
 
+// Hardware planes are scarce, so the in-stream menu isn't drawn by this renderer
+constexpr int DRM_OVERLAYS = Overlay::OverlayMenu;
+
 class DrmRenderer : public IFFmpegRenderer {
     class DrmProperty {
     public:
@@ -811,11 +814,11 @@ private:
     std::unordered_map<uint32_t, DrmPropertyMap> m_UnusedActivePlanes;
     DrmPropertyMap m_VideoPlane;
     uint64_t m_VideoPlaneZpos;
-    DrmPropertyMap m_OverlayPlanes[Overlay::OverlayMax];
+    DrmPropertyMap m_OverlayPlanes[DRM_OVERLAYS];
     DrmPropertySetter m_PropSetter;
     SDL_Surface* m_OverlayCompositionSurface;
     std::mutex m_OverlayLock;
-    SDL_Rect m_OverlayRects[Overlay::OverlayMax];
+    SDL_Rect m_OverlayRects[DRM_OVERLAYS];
     drmVersionPtr m_Version;
     uint32_t m_HdrOutputMetadataBlobId;
     SDL_Rect m_OutputRect;

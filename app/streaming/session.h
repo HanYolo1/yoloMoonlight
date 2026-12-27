@@ -144,6 +144,16 @@ public:
         return m_OverlayManager;
     }
 
+    Overlay::PerformanceHistory& performanceHistory()
+    {
+        return m_PerformanceHistory;
+    }
+
+    // The stream menu. Only call these from the streaming loop's thread.
+    void toggleMenu();
+    void menuInput(Overlay::MenuInput input, const char* hint);
+    void updateMenu();
+
     bool clientPacingWarningsEnabled() const { return m_Preferences->connectionWarnings && !m_Preferences->hideVrrBufferWarnings; }
     ClientPacingWarning& clientPacingWarning() { return m_ClientPacingWarning; }
     bool hevcPacingAlternative() const { return m_HevcPacingAlternative; }
@@ -293,6 +303,10 @@ private:
     static
     int drSubmitDecodeUnit(PDECODE_UNIT du);
 
+    std::vector<std::pair<std::string, std::string>> menuSettings() const;
+
+    void closeMenu();
+
     struct PresentationSettings {
         bool effectiveVsync = false;
         bool requestLowLatency = false;
@@ -367,6 +381,11 @@ private:
     Uint32 m_DropAudioEndTime;
 
     Overlay::OverlayManager m_OverlayManager;
+    Overlay::PerformanceHistory m_PerformanceHistory;
+    Overlay::StreamMenu m_Menu;
+    std::shared_ptr<const Overlay::MenuSnapshot> m_MenuContent;
+    std::string m_MenuHint;
+    uint32_t m_MenuUpdateTime = 0;
 
     static CONNECTION_LISTENER_CALLBACKS k_ConnCallbacks;
     static Session* s_ActiveSession;

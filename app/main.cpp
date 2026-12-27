@@ -52,6 +52,7 @@
 #include "utils.h"
 #include "diagnostics/diagnosticcapture.h"
 #include "diagnostics/asynclogwriter.h"
+#include "diagnostics/sessionlog.h"
 #include "gui/computermodel.h"
 #include "gui/appmodel.h"
 #include "gui/recentappsmodel.h"
@@ -165,6 +166,17 @@ void logToLoggerStream(QString& message)
     }
 }
 
+// Shows a warning or error in the in-stream menu
+static void recordSessionProblem(bool error, QString message)
+{
+    if (!SessionLog::get().isActive()) {
+        return;
+    }
+    message.replace(k_RikeyRegex, "&rikey=REDACTED");
+    message.replace(k_RikeyIdRegex, "&rikeyid=REDACTED");
+    SessionLog::get().add(error, QTime::currentTime().toString("HH:mm:ss").toStdString(), message.toStdString());
+}
+
 void sdlLogToDiskHandler(void*, int category, SDL_LogPriority priority, const char* message)
 {
     QString priorityTxt;
@@ -205,6 +217,10 @@ void sdlLogToDiskHandler(void*, int category, SDL_LogPriority priority, const ch
         break;
     }
 
+    if (priority >= SDL_LOG_PRIORITY_WARN) {
+        recordSessionProblem(priority >= SDL_LOG_PRIORITY_ERROR, message);
+    }
+
     QTime logTime = QTime::fromMSecsSinceStartOfDay(s_LoggerTime.elapsed());
     QString txt = QString("%1 - SDL %2 (%3): %4\n").arg(logTime.toString()).arg(priorityTxt).arg(category).arg(message);
 
@@ -242,6 +258,10 @@ void qtLogToDiskHandler(QtMsgType type, const QMessageLogContext&, const QString
         break;
     }
 
+    if (type != QtDebugMsg && type != QtInfoMsg) {
+        recordSessionProblem(type != QtWarningMsg, msg);
+    }
+
     QTime logTime = QTime::fromMSecsSinceStartOfDay(s_LoggerTime.elapsed());
     QString txt = QString("%1 - Qt %2: %3\n").arg(logTime.toString()).arg(typeTxt).arg(msg);
 
@@ -270,6 +290,10 @@ void ffmpegLogToDiskHandler(void* ptr, int level, const char* fmt, va_list vl)
     av_log_format_line(ptr, level, fmt, vl, lineBuffer, sizeof(lineBuffer), &printPrefix);
 
     if (shouldPrefixThisMessage) {
+        if ((level & 0xFF) <= AV_LOG_WARNING) {
+            recordSessionProblem((level & 0xFF) <= AV_LOG_ERROR, lineBuffer);
+        }
+
         QTime logTime = QTime::fromMSecsSinceStartOfDay(s_LoggerTime.elapsed());
         QString txt = QString("%1 - FFmpeg: %2").arg(logTime.toString()).arg(lineBuffer);
         logToLoggerStream(txt);

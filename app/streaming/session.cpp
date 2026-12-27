@@ -25,6 +25,7 @@
 #include "video/pyrowave/pyrowavecalibrationpolicy.h"
 #include "backend/richpresencemanager.h"
 #include "streaming/gpuperformancehold.h"
+#include "diagnostics/sessionlog.h"
 #include "backend/networkbuffers.h"
 
 #include <Limelight.h>
@@ -2056,6 +2057,136 @@ void Session::notifyMouseEmulationMode(bool enabled)
     }
 }
 
+void Session::toggleMenu()
+{
+    if (m_Menu.isOpen()) {
+        closeMenu();
+        return;
+    }
+    if (!m_OverlayManager.isMenuSupported()) {
+        // It would take the input without being visible
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "The stream menu isn't available with this renderer");
+        return;
+    }
+
+    m_MenuHint = m_InputHandler->currentMenuHint();
+    m_Menu.open();
+    m_InputHandler->setMenuOpen(true);
+    updateMenu();
+}
+
+void Session::closeMenu()
+{
+    m_Menu.close();
+    m_MenuContent.reset();
+    m_OverlayManager.setMenu(nullptr);
+    m_InputHandler->setMenuOpen(false);
+}
+
+void Session::menuInput(Overlay::MenuInput input, const char* hint)
+{
+    if (!m_Menu.isOpen() || !m_MenuContent) {
+        return;
+    }
+
+    m_MenuHint = hint;
+    switch (m_Menu.input(input, *m_MenuContent)) {
+    case Overlay::MenuAction::ToggleStats:
+        m_OverlayManager.setOverlayState(Overlay::OverlayDebug, !m_OverlayManager.isStatsEnabled());
+        break;
+    case Overlay::MenuAction::ToggleTimingGraph:
+        m_OverlayManager.setTimingGraphState(!m_OverlayManager.isTimingGraphEnabled());
+        break;
+    case Overlay::MenuAction::ToggleMouseMode:
+        m_InputHandler->toggleMouseMode();
+        break;
+    case Overlay::MenuAction::Disconnect:
+    {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Disconnecting from the stream menu");
+        SDL_Event event;
+        event.type = SDL_QUIT;
+        event.quit.timestamp = SDL_GetTicks();
+        SDL_PushEvent(&event);
+        break;
+    }
+    case Overlay::MenuAction::Close:
+        closeMenu();
+        return;
+    case Overlay::MenuAction::None:
+        break;
+    }
+    updateMenu();
+}
+
+void Session::updateMenu()
+{
+    if (!m_Menu.isOpen()) {
+        return;
+    }
+    if (!m_OverlayManager.isMenuSupported()) {
+        // The renderer was replaced by one that can't show it
+        closeMenu();
+        return;
+    }
+
+    using Overlay::MenuAction;
+    auto menu = std::make_shared<Overlay::MenuSnapshot>();
+    menu->controls = {
+        { MenuAction::ToggleStats, "Performance stats", m_OverlayManager.isStatsEnabled() ? "On" : "Off" },
+        { MenuAction::ToggleTimingGraph, "Frametime graph", m_OverlayManager.isTimingGraphEnabled() ? "On" : "Off" },
+        { MenuAction::ToggleMouseMode, "Mouse mode", m_InputHandler->isAbsoluteMouseMode() ? "Remote desktop" : "Games" },
+        { MenuAction::Disconnect, "Disconnect", m_Preferences->quitAppAfter ? "Also quits the game" : "The game keeps running" },
+        { MenuAction::Close, "Close this menu", "" },
+    };
+    menu->settings = menuSettings();
+    menu->performance = m_PerformanceHistory.copy();
+    menu->problems = SessionLog::get().copy();
+    menu->hint = m_MenuHint;
+    m_Menu.place(*menu);
+
+    m_MenuContent = menu;
+    m_MenuUpdateTime = SDL_GetTicks();
+    m_OverlayManager.setMenu(m_MenuContent);
+}
+
+std::vector<std::pair<std::string, std::string>> Session::menuSettings() const
+{
+    const auto text = [](const QString& value) { return value.toStdString(); };
+    const auto onOff = [](bool on) { return std::string(on ? "On" : "Off"); };
+    const auto& presentation = m_PresentationSettings;
+
+    const char* codec = m_ActiveVideoFormat & VIDEO_FORMAT_MASK_H264 ? "H.264" :
+                        m_ActiveVideoFormat & VIDEO_FORMAT_MASK_H265 ? "HEVC (H.265)" :
+                        m_ActiveVideoFormat & VIDEO_FORMAT_MASK_AV1 ? "AV1" : "PyroWave";
+    const int channels = CHANNEL_COUNT_FROM_AUDIO_CONFIGURATION(m_StreamConfig.audioConfiguration);
+    const char* windowMode = !(SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN) ? "Windowed" :
+                             presentation.effectiveWindowMode == StreamingPreferences::WM_FULLSCREEN ? "Fullscreen" : "Borderless windowed";
+    const char* renderer = m_VideoDecoder != nullptr ? m_VideoDecoder->rendererName() : nullptr;
+
+    return {
+        { "Host PC", text(m_Computer->name) },
+        { "Resolution", text(QString("%1 x %2").arg(m_ActiveVideoWidth).arg(m_ActiveVideoHeight)) },
+        { "Frame rate", text(QString("%1 FPS").arg(m_ActiveVideoFrameRate)) },
+        { "Display refresh rate", text(QString("%1 Hz").arg(presentation.refreshRate)) },
+        { "Bitrate limit", text(QString("%1 Mbps").arg(m_StreamConfig.bitrate / 1000.0)) },
+        { "Video codec", codec },
+        { "HDR", onOff((m_ActiveVideoFormat & VIDEO_FORMAT_MASK_10BIT) && LiGetCurrentHostDisplayHdrMode()) },
+        { "YUV 4:4:4", onOff(m_ActiveVideoFormat & VIDEO_FORMAT_MASK_YUV444) },
+        { "Audio", channels == 8 ? "7.1 surround" : channels == 6 ? "5.1 surround" : "Stereo" },
+        { "Display mode", windowMode },
+        { "V-Sync", onOff(presentation.effectiveVsync) },
+        { "VRR", presentation.vrrDisplay ? "On" : m_Preferences->enableVrr ? "On, but not used in this stream" : "Off" },
+        { "Ultra Low Latency", presentation.ultraLowLatencyVrr ? "On" :
+                               presentation.requestLowLatency ? "On, but not used in this stream" : "Off" },
+        { "FSR Frame Smoothing", onOff(presentation.fsrJudderRepair) },
+        { "Video decoding", m_VideoDecoder == nullptr ? "Unknown" :
+                            m_VideoDecoder->isHardwareAccelerated() ? "Hardware" : "Software" },
+        { "Renderer", renderer != nullptr ? renderer : "Unknown" },
+    };
+}
+
 class AsyncConnectionStartThread : public QThread
 {
 public:
@@ -2419,6 +2550,12 @@ void Session::interrupt()
 
 void Session::exec()
 {
+    // The stream menu lists the problems of this stream only
+    struct ProblemRecording {
+        ProblemRecording() { SessionLog::get().start(); }
+        ~ProblemRecording() { SessionLog::get().stop(); }
+    } problemRecording;
+
     // If the connection failed or was cancelled, clean up and abort the connection.
     if (!m_AsyncConnectionSuccess || m_StartCancelled) {
         if (m_Window) {
@@ -2624,6 +2761,9 @@ void Session::exec()
             m_OverlayManager.setStatusMessage(Overlay::StatusSource::HostLaunch, "");
             hostWarningVisible = false;
         }
+        if (m_Menu.isOpen() && SDL_TICKS_PASSED(SDL_GetTicks(), m_MenuUpdateTime + 1000)) {
+            updateMenu();
+        }
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(STEAM_LINK)
         // SDL 2.0.18 has a proper wait event implementation that uses platform
         // support to block on events rather than polling on Windows, macOS, X11,
@@ -2634,7 +2774,7 @@ void Session::exec()
         // NB: This behavior was introduced in SDL 2.0.16, but had a few critical
         // issues that could cause indefinite timeouts, delayed joystick detection,
         // and other problems.
-        if (!SDL_WaitEventTimeout(&event, 1000)) {
+        if (!SDL_WaitEventTimeout(&event, m_Menu.isOpen() ? 250 : 1000)) {
             presence.runCallbacks();
             continue;
         }
@@ -2710,6 +2850,9 @@ void Session::exec()
                 break;
             case SDL_CODE_STEAM_CONTROLLER_HOTKEY:
                 m_InputHandler->performGamepadHotkey((int)(uintptr_t)event.user.data1);
+                break;
+            case SDL_CODE_STEAM_CONTROLLER_MENU:
+                m_InputHandler->handleSteamControllerMenuButtons((int)(uintptr_t)event.user.data1);
                 break;
             case SDL_CODE_STEAM_CONTROLLER_QUIT:
                 goto DispatchDeferredCleanup;
@@ -3010,6 +3153,9 @@ void Session::exec()
     }
 
 DispatchDeferredCleanup:
+    if (m_Menu.isOpen()) {
+        closeMenu();
+    }
     m_OverlayManager.setStatusMessage(Overlay::StatusSource::HostLaunch, "");
     m_HostLaunchWarning.clear();
     // Switch back to synchronous logging mode
