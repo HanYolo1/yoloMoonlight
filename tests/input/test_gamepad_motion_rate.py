@@ -73,6 +73,7 @@ class SdlInputHandler {
 public:
     GamepadState m_GamepadState[MAX_GAMEPADS] = {};
     bool m_MultiController = true;
+    bool s_MenuOpen = false;
     GamepadState* findStateForGamepad(SDL_JoystickID);
     void setMotionEventState(uint16_t, uint8_t, uint16_t);
     void handleControllerSensorEvent(SDL_ControllerSensorEvent*);
@@ -109,6 +110,12 @@ int main() {
                 check(sent.size() == 1 && sent[0].controller == 2 && sent[0].type == sensor,
                       "sample is forwarded at the interval, including tick wrap", rate, sensor);
                 sent.clear();
+                handler.s_MenuOpen = true;
+                event.timestamp += period;
+                event.data[0] = 3;
+                handler.handleControllerSensorEvent(&event);
+                check(sent.empty(), "nothing is forwarded while the stream menu is open", rate, sensor);
+                handler.s_MenuOpen = false;
                 handler.setMotionEventState(2, static_cast<uint8_t>(sensor), 0);
                 event.timestamp += 2000;
                 event.data[0] = 3;
