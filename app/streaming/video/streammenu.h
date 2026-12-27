@@ -59,7 +59,7 @@ struct Problem {
 
 enum class MenuInput { Up, Down, PreviousTab, NextTab, Select, Back };
 enum class MenuTab { Controls, Settings, Performance, Problems, Count };
-enum class MenuAction { None, ToggleStats, ToggleTimingGraph, ToggleMouseMode, Disconnect, Close };
+enum class MenuAction { None, Screenshot, ToggleStats, ToggleTimingGraph, ToggleMouseMode, Disconnect, Close };
 
 struct MenuControl {
     MenuAction action;

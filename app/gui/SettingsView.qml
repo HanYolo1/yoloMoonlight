@@ -286,7 +286,8 @@ FocusScope {
         // Indexed by StreamingPreferences.GamepadHotkey
         actionNames: [qsTr("Disconnect from the stream"), qsTr("Show or hide performance stats"),
                       qsTr("Show or hide the frametime graph"), qsTr("Turn mouse control on or off"),
-                      qsTr("Use the touchpad as a trackpad"), qsTr("Open or close the stream menu")]
+                      qsTr("Use the touchpad as a trackpad"), qsTr("Open or close the stream menu"),
+                      qsTr("Take a screenshot")]
     }
     ControllerLayoutDialog {
         id: controllerLayoutDialog
@@ -2979,6 +2980,16 @@ FocusScope {
                     labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_MENU] }
                     description: qsTr("Press these controller buttons together while streaming to see your settings, performance graphs and any errors over the game.") + " " +
                                  qsTr("Ctrl+Alt+Shift+O does the same on a keyboard.")
+                }
+
+                GamepadHotkeyRow {
+                    objectName: "gamepadHotkeyScreenshot"
+                    width: parent.width
+                    action: StreamingPreferences.GH_SCREENSHOT
+                    dialog: gamepadHotkeyDialog
+                    labelItem: ConsoleText { text: gamepadHotkeyDialog.actionNames[StreamingPreferences.GH_SCREENSHOT] }
+                    description: qsTr("Press these controller buttons together while streaming to save the picture to the Moonlight folder in your pictures. HDR streams are also saved as an HDR picture. This needs the Direct3D 11 renderer on Windows.") + " " +
+                                 qsTr("Ctrl+Alt+Shift+P does the same on a keyboard.")
                 }
 
                 GamepadHotkeyRow {

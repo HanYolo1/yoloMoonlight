@@ -31,6 +31,7 @@ run_suite vrr/performancestats tst_performancestats
 run_suite vrr/captureclock tst_captureclock
 run_suite vrr/overlay tst_overlay
 run_suite vrr/streammenu tst_streammenu
+run_suite vrr/screenshot tst_screenshot
 run_suite input/tolerance tst_toleranceinput
 run_suite qml/calibration-hosts tst_calibrationhosts
 run_suite qml/controller-navigation tst_controllernavigation

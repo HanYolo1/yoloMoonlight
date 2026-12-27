@@ -154,6 +154,9 @@ public:
     void menuInput(Overlay::MenuInput input, const char* hint);
     void updateMenu();
 
+    // Saves the next picture of the stream. Only call this from the streaming loop's thread.
+    void takeScreenshot();
+
     bool clientPacingWarningsEnabled() const { return m_Preferences->connectionWarnings && !m_Preferences->hideVrrBufferWarnings; }
     ClientPacingWarning& clientPacingWarning() { return m_ClientPacingWarning; }
     bool hevcPacingAlternative() const { return m_HevcPacingAlternative; }
@@ -307,6 +310,8 @@ private:
 
     void closeMenu();
 
+    void showScreenshotMessage(const char* message);
+
     struct PresentationSettings {
         bool effectiveVsync = false;
         bool requestLowLatency = false;
@@ -386,6 +391,9 @@ private:
     std::shared_ptr<const Overlay::MenuSnapshot> m_MenuContent;
     std::string m_MenuHint;
     uint32_t m_MenuUpdateTime = 0;
+    int m_PendingScreenshots = 0;
+    bool m_ScreenshotMessageVisible = false;
+    uint32_t m_ScreenshotMessageTime = 0;
 
     static CONNECTION_LISTENER_CALLBACKS k_ConnCallbacks;
     static Session* s_ActiveSession;

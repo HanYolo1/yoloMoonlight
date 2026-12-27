@@ -4,6 +4,7 @@
 #include "fsr/d3d11repair.h"
 #include "dxgiwaitable.h"
 #include "d3d11composition.h"
+#include "d3d11screenshot.h"
 #include "d3d11decodecompletion.h"
 #include "d3d11fencewait.h"
 #include "d3d11pyrowave.h"
@@ -74,6 +75,8 @@ public:
 
     virtual void notifyOverlayUpdated(Overlay::OverlayType) override;
     bool supportsMenu() const override { return true; }
+    bool supportsScreenshots() const override { return true; }
+    bool takeScreenshot(ScreenshotCallback callback) override;
     virtual bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO stateInfo) override;
     virtual int getRendererAttributes() override;
     virtual int getDecoderCapabilities() override;
@@ -119,6 +122,8 @@ private:
     bool prepareFrameForPresent(AVFrame* frame, uint64_t decodeBoundary = 0,
                                 const VrrPresentRequest* request = nullptr,
                                 VrrPrepareResult* result = nullptr);
+    std::unique_ptr<D3D11Screenshot> m_Screenshot; // Created for the first one
+    std::atomic<D3D11Screenshot*> m_ActiveScreenshot{nullptr}; // For the render thread
     D3D11JudderRepair m_Repair;
     unsigned m_RepairMarginUs = 0;
     unsigned m_RepairPasses = 0;
@@ -143,6 +148,7 @@ private:
     void releasePreparedVrrFrame();
     void queueRenderDeviceReset();
     void renderOverlay(Overlay::OverlayType type);
+    SDL_Rect videoRect(const AVFrame* frame) const;
     bool createOverlayVertexBuffer(Overlay::OverlayType type, int width, int height, Microsoft::WRL::ComPtr<ID3D11Buffer>& newVertexBuffer);
     void bindColorConversion(bool frameChanged, AVFrame* frame);
     void bindVideoVertexBuffer(bool frameChanged, AVFrame* frame);

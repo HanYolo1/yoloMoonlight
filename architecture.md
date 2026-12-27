@@ -2282,11 +2282,19 @@ from `submitAudio()`, which triggers that reinitialization path instead of
 leaving the stream silent. Muting can suppress audio processing without
 retiming VRR.
 
+A screenshot must not disturb this pipeline. `D3D11Screenshot` prepares its textures
+on a worker thread. The render thread queues one GPU copy of the video, before the
+overlays are drawn, and carries on. The worker reads the copy back after that frame
+was presented and polls the GPU without waiting while it holds the context lock.
+[screenshot.cpp](app/streaming/video/screenshot.cpp) then writes a tone-mapped PNG and,
+for HDR on Windows, a JPEG XR file at the lowest thread priority. Only the D3D11
+renderer supports screenshots.
+
 Input goes from SDL handlers to common-library input APIs and a separate sender.
 The direct Steam Controller (2026) path bypasses SDL's gamepad button handler.
 Its host bridge matches the disconnect, stats, and frametime graph hotkeys with
-bitmasks and queues one event per press for the streaming loop. It sends a neutral
-host state and holds the combination back until release. `NO_GAMEPAD_QUIT=1`
+bitmasks and queues one event per press for the streaming loop, as it does for the menu and
+screenshot hotkeys. It sends a neutral host state and holds the combination back until release. `NO_GAMEPAD_QUIT=1`
 disables only the disconnect hotkey. Both input paths take their combinations from
 `StreamingPreferences::gamepadHotkeyBindings()`; the defaults and matching rules are
 in [gamepadhotkeys.h](app/streaming/input/gamepadhotkeys.h). Stream teardown removes

@@ -198,6 +198,7 @@ private:
         KeyComboToggleKeyboardGrab,
         KeyComboToggleTimingGraph,
         KeyComboToggleMenu,
+        KeyComboScreenshot,
         KeyComboMax
     };
 

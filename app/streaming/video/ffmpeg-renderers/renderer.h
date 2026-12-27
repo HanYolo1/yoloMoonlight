@@ -357,6 +357,10 @@ public:
         return false;
     }
 
+    // See IVideoDecoder
+    virtual bool supportsScreenshots() const { return false; }
+    virtual bool takeScreenshot(ScreenshotCallback) { return false; }
+
     virtual void prepareToRender() {
         // Allow renderers to perform any final preparations for
         // rendering after they have been selected to render. Such

@@ -289,6 +289,8 @@ D3D11VARenderer::~D3D11VARenderer()
     // Release the retained presentation lock before destroying it or any
     // back-buffer objects.
     cancelFrame();
+    m_ActiveScreenshot = nullptr;
+    m_Screenshot.reset();
     closeVrrRasterSource();
     SDL_DestroyMutex(m_PresentationLock);
     SDL_DestroyMutex(m_ContextLock);
@@ -1119,6 +1121,9 @@ void D3D11VARenderer::renderFrameWithCaptureTiming(AVFrame* frame, const Capture
     VrrPresentFeedback capture;
     HRESULT hr = prepared ?
         presentPreparedFrame({m_DecoderParams.enableVsync ? 1U : 0U, legacyPresentFlags()}, observer ? &capture : nullptr) : E_FAIL;
+    if (auto* screenshot = m_ActiveScreenshot.load(std::memory_order_acquire)) {
+        screenshot->frameDone();
+    }
 
     unlockPresentation();
 
@@ -1179,18 +1184,34 @@ void D3D11VARenderer::renderOverlay(Overlay::OverlayType type)
     m_RenderDeviceContext->OMSetBlendState(m_VideoBlendState.Get(), nullptr, 0xffffffff);
 }
 
+SDL_Rect D3D11VARenderer::videoRect(const AVFrame* frame) const
+{
+    // Scale video to the window size while preserving aspect ratio
+    SDL_Rect src = { 0, 0, frame->width, frame->height };
+    SDL_Rect dst = { 0, 0, m_DisplayWidth, m_DisplayHeight };
+    StreamUtils::scaleSourceToDestinationSurface(&src, &dst);
+    return dst;
+}
+
+bool D3D11VARenderer::takeScreenshot(ScreenshotCallback callback)
+{
+    DXGI_SWAP_CHAIN_DESC1 desc = {};
+    if (m_SwapChain == nullptr || FAILED(m_SwapChain->GetDesc1(&desc))) {
+        return false;
+    }
+    if (!m_Screenshot) {
+        m_Screenshot = std::make_unique<D3D11Screenshot>(m_RenderDevice.Get(), m_RenderDeviceContext.Get(), [this](bool lock) {
+            lock ? lockPresentation() : unlockPresentation();
+        });
+        m_ActiveScreenshot.store(m_Screenshot.get(), std::memory_order_release);
+    }
+    return m_Screenshot->request(UINT(m_DisplayWidth), UINT(m_DisplayHeight), desc.Format, std::move(callback));
+}
+
 void D3D11VARenderer::bindVideoVertexBuffer(bool frameChanged, AVFrame* frame)
 {
     if (frameChanged || !m_VideoVertexBuffer) {
-        // Scale video to the window size while preserving aspect ratio
-        SDL_Rect src, dst;
-        src.x = src.y = 0;
-        src.w = frame->width;
-        src.h = frame->height;
-        dst.x = dst.y = 0;
-        dst.w = m_DisplayWidth;
-        dst.h = m_DisplayHeight;
-        StreamUtils::scaleSourceToDestinationSurface(&src, &dst);
+        SDL_Rect dst = videoRect(frame);
 
         // Convert screen space to normalized device coordinates
         SDL_FRect renderRect;
@@ -2612,6 +2633,9 @@ VrrFallbackReason D3D11VARenderer::evaluateVrrEligibility(
 void D3D11VARenderer::releasePreparedVrrFrame()
 {
     m_PyroWaveSetupFence = 0;
+    if (auto* screenshot = m_ActiveScreenshot.load(std::memory_order_acquire)) {
+        screenshot->frameDone();
+    }
     m_CompositionPresenter.cancel();
     // Present() unbinds the render target itself.  A cancellation does not,
     // so explicitly remove the context's reference to the back buffer before
@@ -2749,6 +2773,13 @@ bool D3D11VARenderer::prepareFrameForPresent(AVFrame* frame, uint64_t decodeBoun
     if (!renderVideo(frame, decodeBoundary)) {
         m_RenderDeviceContext->OMSetRenderTargets(0, nullptr, nullptr);
         return false;
+    }
+    auto* screenshot = m_ActiveScreenshot.load(std::memory_order_acquire);
+    if (screenshot != nullptr && screenshot->wanted()) {
+        // Before anything is drawn over the video
+        const SDL_Rect video = videoRect(frame);
+        screenshot->copy(m_RenderTargetView.Get(), { video.x, video.y, video.x + video.w, video.y + video.h },
+                         frame->color_trc == AVCOL_TRC_SMPTE2084);
     }
     if (m_RepairMarginUs && request && result && request->retainOriginal) {
         const uint64_t now = LiGetMicroseconds();

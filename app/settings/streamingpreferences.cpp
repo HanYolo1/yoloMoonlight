@@ -28,6 +28,7 @@ static const char* const SER_GAMEPADHOTKEYS[GamepadHotkeys::ActionCount] = {
     "gamepadhotkeymouse",
     "gamepadhotkeytouchpad",
     "gamepadhotkeymenu",
+    "gamepadhotkeyscreenshot",
 };
 #define SER_GAMEPADBUTTONMAP "gamepadbuttonmap"
 
@@ -267,12 +268,14 @@ void StreamingPreferences::reload()
         m_GamepadHotkeys.buttons[action] = off || GamepadHotkeys::isUsable(action, buttons) ?
                     buttons : defaultHotkeys.buttons[action];
     }
-    // The menu hotkey was added later, so its default can clash with a hotkey that
+    // These hotkeys were added later, so their defaults can clash with a hotkey that
     // was changed before that. The one that the user chose wins.
-    int& menuHotkey = m_GamepadHotkeys.buttons[GamepadHotkeys::ToggleMenu];
-    if (!settings.contains(SER_GAMEPADHOTKEYS[GamepadHotkeys::ToggleMenu]) &&
-            GamepadHotkeys::conflictingAction(m_GamepadHotkeys, GamepadHotkeys::ToggleMenu, menuHotkey) != GamepadHotkeys::NoAction) {
-        menuHotkey = 0;
+    for (int action : { GamepadHotkeys::ToggleMenu, GamepadHotkeys::TakeScreenshot }) {
+        int& hotkey = m_GamepadHotkeys.buttons[action];
+        if (!settings.contains(SER_GAMEPADHOTKEYS[action]) &&
+                GamepadHotkeys::conflictingAction(m_GamepadHotkeys, action, hotkey) != GamepadHotkeys::NoAction) {
+            hotkey = 0;
+        }
     }
     const QStringList buttonMap = settings.value(SER_GAMEPADBUTTONMAP).toString().split(',');
     for (int button = 0; button < GamepadHotkeys::SdlButtonCount; ++button) {

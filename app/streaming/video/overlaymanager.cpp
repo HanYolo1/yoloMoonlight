@@ -588,6 +588,9 @@ void OverlayManager::setStatusMessage(StatusSource source, const std::string& te
         const auto& touchpad = m_StatusMessages[static_cast<int>(StatusSource::Touchpad)];
         if (!combined.empty() && !touchpad.empty()) combined += "\n\n";
         combined += touchpad;
+        const auto& screenshot = m_StatusMessages[static_cast<int>(StatusSource::Screenshot)];
+        if (!combined.empty() && !screenshot.empty()) combined += "\n\n";
+        combined += screenshot;
         auto& overlay = m_Overlays[OverlayStatusUpdate];
         if (combined == overlay.text && overlay.enabled == !combined.empty()) return;
         SDL_utf8strlcpy(overlay.text, combined.c_str(), sizeof(overlay.text));

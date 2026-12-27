@@ -327,6 +327,12 @@ void SdlInputHandler::performGamepadHotkey(int action)
 
         Session::get()->toggleMenu();
         break;
+    case GamepadHotkeys::TakeScreenshot:
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Detected screenshot gamepad combo");
+
+        Session::get()->takeScreenshot();
+        break;
     default:
         break;
     }

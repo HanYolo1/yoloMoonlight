@@ -1250,6 +1250,16 @@ const char* FFmpegVideoDecoder::rendererName() const
     return m_FrontendRenderer != nullptr ? m_FrontendRenderer->getRendererName() : nullptr;
 }
 
+bool FFmpegVideoDecoder::supportsScreenshots() const
+{
+    return m_FrontendRenderer != nullptr && m_FrontendRenderer->supportsScreenshots();
+}
+
+bool FFmpegVideoDecoder::takeScreenshot(ScreenshotCallback callback)
+{
+    return m_FrontendRenderer != nullptr && m_FrontendRenderer->takeScreenshot(std::move(callback));
+}
+
 void FFmpegVideoDecoder::recordPerformanceSample()
 {
     VIDEO_STATS stats = {};

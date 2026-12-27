@@ -79,6 +79,12 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         Session::get()->toggleMenu();
         break;
 
+    case KeyComboScreenshot:
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Detected screenshot combo");
+        Session::get()->takeScreenshot();
+        break;
+
     case KeyComboToggleCursorHide:
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Detected show mouse combo");

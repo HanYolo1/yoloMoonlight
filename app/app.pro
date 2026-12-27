@@ -236,6 +236,7 @@ SOURCES += \
     streaming/input/streammenuinput.cpp \
     streaming/video/overlaymanager.cpp \
     streaming/video/streammenu.cpp \
+    streaming/video/screenshot.cpp \
     streaming/vrrratepolicy.cpp \
     streaming/video/pyrowave/pyrowavecalibrator.cpp \
     backend/systemproperties.cpp \
@@ -316,6 +317,7 @@ HEADERS += \
     gui/sdlgamepadkeynavigation.h \
     streaming/video/overlaymanager.h \
     streaming/video/streammenu.h \
+    streaming/video/screenshot.h \
     diagnostics/sessionlog.h \
     streaming/video/clientpacingwarning.h \
     streaming/video/pyrowave/pyrowavepacketlosswarning.h \
@@ -512,7 +514,7 @@ win32 {
 win32:!winrt {
     message(DXVA2 and D3D11VA renderers selected)
 
-    LIBS += -ld3dcompiler
+    LIBS += -ld3dcompiler -lwindowscodecs
     SOURCES += streaming/video/ffmpeg-renderers/fsr/d3d11repair.cpp
     HEADERS += streaming/video/ffmpeg-renderers/fsr/d3d11repair.h
     RESOURCES += streaming/video/ffmpeg-renderers/fsr/repair.qrc
@@ -521,12 +523,14 @@ win32:!winrt {
         streaming/video/ffmpeg-renderers/dxva2.cpp \
         streaming/video/ffmpeg-renderers/d3d11va.cpp \
         streaming/video/ffmpeg-renderers/d3d11composition.cpp \
+        streaming/video/ffmpeg-renderers/d3d11screenshot.cpp \
         streaming/video/ffmpeg-renderers/d3d11pyrowave.cpp
 
     HEADERS += \
         streaming/video/ffmpeg-renderers/dxva2.h \
         streaming/video/ffmpeg-renderers/d3d11va.h \
         streaming/video/ffmpeg-renderers/d3d11composition.h \
+        streaming/video/ffmpeg-renderers/d3d11screenshot.h \
         streaming/video/ffmpeg-renderers/compositionpresentpolicy.h \
         streaming/video/ffmpeg-renderers/d3d11pyrowave.h \
         streaming/video/pyrowave/pyrowavesurfaces.h \
