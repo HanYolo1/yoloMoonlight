@@ -26,9 +26,9 @@ user-initiated release-page downloads.
 
 ## Exact new nightly public asset list
 
-`MoonlightSetup-<version>.exe`, `MoonlightPortable-x64-<version>.zip`,
-`Moonlight-<version>.dmg`, `Moonlight-<version>-x86_64.AppImage`,
-`Moonlight-<version>-x86_64.flatpak`, `SHA256SUMS`, and
+`yoloMoonlightSetup-<version>.exe`, `yoloMoonlightPortable-x64-<version>.zip`,
+`yoloMoonlight-<version>.dmg`, `yoloMoonlight-<version>-x86_64.AppImage`,
+`yoloMoonlight-<version>-x86_64.flatpak`, `SHA256SUMS`, and
 `nightly-metadata.json`: exactly seven assets. The portable package is useful
 for users who do not want an installation; the remaining packages serve separate platforms.
 

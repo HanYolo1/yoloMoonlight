@@ -21,3 +21,8 @@ config.tests/*/Makefile
 /*/debug/
 /app/Moonlight_resource.rc
 /app/qml_qmlcache.qrc
+
+# Python bytecode and separate build folders
+__pycache__/
+*.pyc
+/build-*/
