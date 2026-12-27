@@ -517,6 +517,9 @@ void OverlayManager::setStatusMessage(StatusSource source, const std::string& te
         const auto& host = m_StatusMessages[static_cast<int>(StatusSource::HostLaunch)];
         if (!combined.empty() && !host.empty()) combined += "\n\n";
         combined += host;
+        const auto& touchpad = m_StatusMessages[static_cast<int>(StatusSource::Touchpad)];
+        if (!combined.empty() && !touchpad.empty()) combined += "\n\n";
+        combined += touchpad;
         auto& overlay = m_Overlays[OverlayStatusUpdate];
         if (combined == overlay.text && overlay.enabled == !combined.empty()) return;
         SDL_utf8strlcpy(overlay.text, combined.c_str(), sizeof(overlay.text));

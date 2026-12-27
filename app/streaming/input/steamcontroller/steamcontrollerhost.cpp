@@ -77,7 +77,8 @@ int findPressedHotkey(const GamepadHotkeys::Bindings& hotkeys, int buttonFlags)
 {
     for (int action = 0; action < GamepadHotkeys::ActionCount; ++action) {
         const int buttons = hotkeys.buttons[action];
-        if (GamepadHotkeys::isHold(action) || buttons == 0 || (buttonFlags & buttons) != buttons) continue;
+        // This path doesn't support mouse control or the touchpad as a mouse
+        if (GamepadHotkeys::isHold(action) || action == GamepadHotkeys::ToggleTouchpad || buttons == 0 || (buttonFlags & buttons) != buttons) continue;
         if (action == GamepadHotkeys::Disconnect) {
             const char* noGamepadQuit = SDL_getenv("NO_GAMEPAD_QUIT");
             if (noGamepadQuit != nullptr && SDL_strcmp(noGamepadQuit, "1") == 0) continue;

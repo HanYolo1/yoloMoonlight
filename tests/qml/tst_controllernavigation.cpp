@@ -1120,7 +1120,11 @@ private slots:
         emit navigation->navigationStateChanged();
         dialog->setProperty("view", 0);
         QVERIFY(labels().contains("Triangle") && labels().contains("L2"));
+        QCOMPARE(labels().size(), 15);
         capture("playstation");
+        dialog->setProperty("view", 3 + GamepadHotkeys::ToggleTouchpad);
+        QCOMPARE(labels(), QStringList({"Select", "Touchpad click"}));
+        capture("touchpad");
         navigation->m_ControllerFamily = "xbox";
         emit navigation->navigationStateChanged();
         press(SDL_CONTROLLER_BUTTON_B);

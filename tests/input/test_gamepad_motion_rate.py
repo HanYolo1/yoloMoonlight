@@ -26,7 +26,9 @@ def block(source, marker):
 
 header = (ROOT / "app/streaming/input/input.h").read_text()
 source = (ROOT / "app/streaming/input/gamepad.cpp").read_text()
-state = block(header, "struct GamepadState {") + ";"
+# GamepadState holds a TouchpadMouse, whose header has no dependencies of its own
+touchpad = (ROOT / "app/streaming/input/touchpadmouse.h").read_text().replace("#pragma once", "")
+state = touchpad + block(header, "struct GamepadState {") + ";"
 methods = "\n".join(block(source, marker) for marker in (
     "GamepadState*\nSdlInputHandler::findStateForGamepad(",
     "void SdlInputHandler::setMotionEventState(",

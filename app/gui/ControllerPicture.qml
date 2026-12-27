@@ -41,9 +41,10 @@ Item {
         { key: "lb", mask: 0x0100, x: 280, y: 112, side: -1, labelY: 112 },
         { key: "stick", mask: 0x0040, x: leftStick.x, y: leftStick.y, side: -1, labelY: sony ? 268 : 190 },
         { key: "dpad", mask: directions, x: dpad.x, y: dpad.y, side: -1, labelY: sony ? 190 : 268 },
-        { key: "select", mask: 0x0020, x: 365, y: 170, side: 0, labelX: 350, labelY: 52 },
-        { key: "guide", mask: 0x0400, x: 400, y: 148, side: 0, labelX: 400, labelY: 20 },
-        { key: "start", mask: 0x0010, x: 435, y: 170, side: 0, labelX: 450, labelY: 52 },
+        { key: "select", mask: 0x0020, x: sony ? 343 : 365, y: sony ? 150 : 170, side: 0, labelX: 350, labelY: 52 },
+        // The touchpad takes the place of the guide button, whose label then goes below
+        { key: "guide", mask: 0x0400, x: 400, y: sony ? 224 : 148, side: 0, labelX: 400, labelY: sony ? 346 : 20 },
+        { key: "start", mask: 0x0010, x: sony ? 457 : 435, y: sony ? 150 : 170, side: 0, labelX: 450, labelY: 52 },
         { key: "rt", mask: 0, x: 520, y: 78, side: 1, labelY: 50 },
         { key: "rb", mask: 0x0200, x: 520, y: 112, side: 1, labelY: 96 },
         { key: "face", mask: buttonY, x: 510, y: 162, side: 1, labelY: 142 },
@@ -51,7 +52,7 @@ Item {
         { key: "face", mask: buttonB, x: 538, y: 190, side: 1, labelY: 188 },
         { key: "face", mask: buttonA, x: 510, y: 218, side: 1, labelY: 280 },
         { key: "stick", mask: 0x0080, x: 458, y: 268, side: 1, labelY: 326 }
-    ]
+    ].concat(sony ? [{ key: "touchpad", mask: 0x100000, x: 400, y: 168, side: 0, labelX: 400, labelY: 20 }] : [])
 
     // The flag that hotkeys and mouse control see for a real button
     function swappedButton(mask) {
@@ -168,7 +169,7 @@ Item {
                 if (!picture.label(control)) continue
                 c.strokeStyle = Style.caption; c.lineWidth = 1.5
                 c.beginPath(); c.moveTo(control.x, control.y)
-                if (control.side === 0) c.lineTo(control.labelX, control.labelY + 12)
+                if (control.side === 0) c.lineTo(control.labelX, control.labelY + (control.labelY < control.y ? 12 : -12))
                 else {
                     c.lineTo(400 + control.side * 212, control.labelY)
                     c.lineTo(400 + control.side * 222, control.labelY)
@@ -181,6 +182,7 @@ Item {
                 control = picture.controls[i]; on = picture.highlighted(control)
                 if (control.key === "stick") { circle(control.x, control.y, 28, false); circle(control.x, control.y, 18, on) }
                 else if (control.key === "face") circle(control.x, control.y, 14, on)
+                else if (control.key === "touchpad") box(control.x - 44, control.y - 28, 88, 56, 8, on)
                 else if (control.key === "guide") circle(control.x, control.y, 11, on)
                 else if (control.key === "select" || control.key === "start") circle(control.x, control.y, 7, on)
                 else if (control.key === "dpad") {
