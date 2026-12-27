@@ -153,6 +153,11 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     m_SpecialKeyCombos[KeyComboToggleMenu].scanCode = SDL_SCANCODE_O;
     m_SpecialKeyCombos[KeyComboToggleMenu].enabled = true;
 
+    m_SpecialKeyCombos[KeyComboScreenshot].keyCombo = KeyComboScreenshot;
+    m_SpecialKeyCombos[KeyComboScreenshot].keyCode = SDLK_p;
+    m_SpecialKeyCombos[KeyComboScreenshot].scanCode = SDL_SCANCODE_P;
+    m_SpecialKeyCombos[KeyComboScreenshot].enabled = true;
+
     s_MenuOpen = false;
 
     m_OldIgnoreDevices = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES);

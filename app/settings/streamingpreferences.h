@@ -266,6 +266,7 @@ public:
         GH_MOUSE = GamepadHotkeys::ToggleMouse,
         GH_TOUCHPAD = GamepadHotkeys::ToggleTouchpad,
         GH_MENU = GamepadHotkeys::ToggleMenu,
+        GH_SCREENSHOT = GamepadHotkeys::TakeScreenshot,
     };
     Q_ENUM(GamepadHotkey)
     GamepadHotkeys::Bindings gamepadHotkeyBindings() const;

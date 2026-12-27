@@ -4,6 +4,7 @@
 #include "SDL_compat.h"
 #include "settings/streamingpreferences.h"
 #include "ffmpeg-renderers/pacer/vrr/readinesswindow.h"
+#include "screenshot.h"
 
 #define SDL_CODE_FRAME_READY 0
 
@@ -151,4 +152,8 @@ public:
     virtual bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO info) = 0;
     // For display to the user. Null if unknown.
     virtual const char* rendererName() const { return nullptr; }
+    virtual bool supportsScreenshots() const { return false; }
+    // Takes the next picture that is shown. Returns false if one is already being
+    // taken. Otherwise, the callback runs once, on another thread.
+    virtual bool takeScreenshot(ScreenshotCallback) { return false; }
 };

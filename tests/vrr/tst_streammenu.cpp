@@ -12,7 +12,8 @@ using namespace std::chrono_literals;
 static MenuSnapshot content(int problems = 3)
 {
     MenuSnapshot menu;
-    menu.controls = {{MenuAction::ToggleStats, "Performance stats", "Off"},
+    menu.controls = {{MenuAction::Screenshot, "Take a screenshot", "Saved in Pictures"},
+                     {MenuAction::ToggleStats, "Performance stats", "Off"},
                      {MenuAction::ToggleTimingGraph, "Frametime graph", "On"},
                      {MenuAction::ToggleMouseMode, "Mouse mode", "Games"},
                      {MenuAction::Disconnect, "Disconnect", "The game keeps running"},
@@ -47,7 +48,7 @@ static void testNavigation()
     menu.open();
     menu.place(data);
     assert(menu.isOpen() && data.tab == MenuTab::Controls && data.selected == 0);
-    assert(menu.input(MenuInput::Select, data) == MenuAction::ToggleStats);
+    assert(menu.input(MenuInput::Select, data) == MenuAction::Screenshot);
     menu.input(MenuInput::Up, data); // Wraps to the last control
     assert(menu.input(MenuInput::Select, data) == MenuAction::Close);
     menu.input(MenuInput::Up, data);
@@ -71,7 +72,7 @@ static void testNavigation()
 
     menu.input(MenuInput::NextTab, data);
     menu.place(data);
-    assert(data.tab == MenuTab::Controls && data.selected == 3); // Remembered
+    assert(data.tab == MenuTab::Controls && data.selected == 4); // Remembered
     menu.input(MenuInput::PreviousTab, data);
     menu.place(data);
     assert(data.tab == MenuTab::Problems);

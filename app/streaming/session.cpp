@@ -12,6 +12,7 @@
 #endif
 #include <QSysInfo>
 #include <QDir>
+#include <QThreadPool>
 #include "session.h"
 #include "settings/streamingpreferences.h"
 #include "backend/systemproperties.h"
@@ -57,6 +58,9 @@
 #define SDL_CODE_GAMECONTROLLER_SET_MOTION_EVENT_STATE 103
 #define SDL_CODE_GAMECONTROLLER_SET_CONTROLLER_LED 104
 #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
+// 106 to 109 are in steamcontrollerhost.h
+// data1 is the session and data2 is not null if the screenshot was saved
+#define SDL_CODE_SCREENSHOT_DONE 110
 
 #include <openssl/rand.h>
 
@@ -2076,6 +2080,68 @@ void Session::toggleMenu()
     updateMenu();
 }
 
+namespace {
+
+class ScreenshotSaveTask : public QRunnable
+{
+public:
+    ScreenshotSaveTask(Screenshot picture, QString game, QDateTime time, void* session)
+        : m_Picture(std::move(picture)), m_Game(std::move(game)), m_Time(std::move(time)), m_Session(session) {}
+
+    void run() override
+    {
+        // Decoding and presenting the stream come first
+        QThread* thread = QThread::currentThread();
+        const auto priority = thread->priority();
+        thread->setPriority(QThread::LowestPriority);
+        const bool saved = Screenshots::save(m_Picture, Screenshots::folder(), m_Game, m_Time);
+        thread->setPriority(priority == QThread::InheritPriority ? QThread::NormalPriority : priority);
+
+        SDL_Event event = {};
+        event.type = SDL_USEREVENT;
+        event.user.code = SDL_CODE_SCREENSHOT_DONE;
+        event.user.data1 = m_Session;
+        event.user.data2 = saved ? m_Session : nullptr;
+        SDL_PushEvent(&event);
+    }
+
+private:
+    Screenshot m_Picture;
+    QString m_Game;
+    QDateTime m_Time;
+    void* m_Session; // Only identifies the stream, which may be over by now
+};
+
+}
+
+void Session::takeScreenshot()
+{
+    if (m_VideoDecoder == nullptr || !m_VideoDecoder->supportsScreenshots()) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Screenshots aren't available with this renderer");
+        showScreenshotMessage("Screenshots aren't available with this renderer");
+        return;
+    }
+    if (m_PendingScreenshots >= 4) {
+        // Each one takes a lot of memory until it is saved
+        return;
+    }
+
+    const auto callback = [game = m_App.name, time = QDateTime::currentDateTime(), session = (void*)this](Screenshot picture) {
+        // The application waits for this before it exits
+        QThreadPool::globalInstance()->start(new ScreenshotSaveTask(std::move(picture), game, time, session));
+    };
+    if (m_VideoDecoder->takeScreenshot(callback)) {
+        ++m_PendingScreenshots;
+    }
+}
+
+void Session::showScreenshotMessage(const char* message)
+{
+    m_OverlayManager.setStatusMessage(Overlay::StatusSource::Screenshot, message);
+    m_ScreenshotMessageVisible = true;
+    m_ScreenshotMessageTime = SDL_GetTicks();
+}
+
 void Session::closeMenu()
 {
     m_Menu.close();
@@ -2092,6 +2158,9 @@ void Session::menuInput(Overlay::MenuInput input, const char* hint)
 
     m_MenuHint = hint;
     switch (m_Menu.input(input, *m_MenuContent)) {
+    case Overlay::MenuAction::Screenshot:
+        takeScreenshot();
+        break;
     case Overlay::MenuAction::ToggleStats:
         m_OverlayManager.setOverlayState(Overlay::OverlayDebug, !m_OverlayManager.isStatsEnabled());
         break;
@@ -2140,6 +2209,11 @@ void Session::updateMenu()
         { MenuAction::Disconnect, "Disconnect", m_Preferences->quitAppAfter ? "Also quits the game" : "The game keeps running" },
         { MenuAction::Close, "Close this menu", "" },
     };
+    if (m_VideoDecoder != nullptr && m_VideoDecoder->supportsScreenshots()) {
+        // First, so that opening the menu and pressing the button once is enough
+        menu->controls.insert(menu->controls.begin(),
+                              { MenuAction::Screenshot, "Take a screenshot", "Saved in Pictures" });
+    }
     menu->settings = menuSettings();
     menu->performance = m_PerformanceHistory.copy();
     menu->problems = SessionLog::get().copy();
@@ -2764,6 +2838,10 @@ void Session::exec()
         if (m_Menu.isOpen() && SDL_TICKS_PASSED(SDL_GetTicks(), m_MenuUpdateTime + 1000)) {
             updateMenu();
         }
+        if (m_ScreenshotMessageVisible && SDL_TICKS_PASSED(SDL_GetTicks(), m_ScreenshotMessageTime + 2500)) {
+            m_OverlayManager.setStatusMessage(Overlay::StatusSource::Screenshot, "");
+            m_ScreenshotMessageVisible = false;
+        }
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(STEAM_LINK)
         // SDL 2.0.18 has a proper wait event implementation that uses platform
         // support to block on events rather than polling on Windows, macOS, X11,
@@ -2774,7 +2852,7 @@ void Session::exec()
         // NB: This behavior was introduced in SDL 2.0.16, but had a few critical
         // issues that could cause indefinite timeouts, delayed joystick detection,
         // and other problems.
-        if (!SDL_WaitEventTimeout(&event, m_Menu.isOpen() ? 250 : 1000)) {
+        if (!SDL_WaitEventTimeout(&event, m_Menu.isOpen() || m_ScreenshotMessageVisible ? 250 : 1000)) {
             presence.runCallbacks();
             continue;
         }
@@ -2853,6 +2931,13 @@ void Session::exec()
                 break;
             case SDL_CODE_STEAM_CONTROLLER_MENU:
                 m_InputHandler->handleSteamControllerMenuButtons((int)(uintptr_t)event.user.data1);
+                break;
+            case SDL_CODE_SCREENSHOT_DONE:
+                // It can also be from the previous stream
+                if (event.user.data1 == this && m_PendingScreenshots > 0) {
+                    --m_PendingScreenshots;
+                    showScreenshotMessage(event.user.data2 != nullptr ? "Screenshot saved" : "The screenshot could not be saved");
+                }
                 break;
             case SDL_CODE_STEAM_CONTROLLER_QUIT:
                 goto DispatchDeferredCleanup;

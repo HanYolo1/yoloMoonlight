@@ -66,6 +66,22 @@ private slots:
         QCOMPARE(prefs->gamepadHotkeyBindings().buttons[GamepadHotkeys::ToggleMenu], 0);
     }
 
+    void screenshotHotkeyYieldsToAnEarlierChoice()
+    {
+        auto* prefs = StreamingPreferences::get();
+        const int screenshot = GamepadHotkeys::Bindings().buttons[GamepadHotkeys::TakeScreenshot];
+        QSettings().remove("gamepadhotkeystats");
+        prefs->reload();
+        QCOMPARE(prefs->gamepadHotkeyBindings().buttons[GamepadHotkeys::TakeScreenshot], screenshot);
+
+        QSettings().setValue("gamepadhotkeystats", screenshot);
+        prefs->reload();
+        QCOMPARE(prefs->gamepadHotkeyBindings().buttons[GamepadHotkeys::ToggleStats], screenshot);
+        QCOMPARE(prefs->gamepadHotkeyBindings().buttons[GamepadHotkeys::TakeScreenshot], 0);
+        QSettings().remove("gamepadhotkeystats");
+        prefs->reload();
+    }
+
     void fsrJudderRepairIsIndependent()
     {
         auto* prefs = StreamingPreferences::get();

@@ -37,6 +37,8 @@ public:
     virtual void setHdrMode(bool enabled) override;
     virtual bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO info) override;
     const char* rendererName() const override;
+    bool supportsScreenshots() const override;
+    bool takeScreenshot(ScreenshotCallback callback) override;
 
     virtual IFFmpegRenderer* getBackendRenderer();
 #ifdef Q_OS_DARWIN

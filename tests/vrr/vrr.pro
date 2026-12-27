@@ -99,6 +99,8 @@ overlay.file = $$PWD/overlay.pro
 SUBDIRS += overlay
 streamMenu.file = $$PWD/streammenu.pro
 SUBDIRS += streamMenu
+screenshot.file = $$PWD/screenshot.pro
+SUBDIRS += screenshot
 profile.file = $$PWD/profile.pro
 SUBDIRS += profile
 
