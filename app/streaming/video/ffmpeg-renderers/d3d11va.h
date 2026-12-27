@@ -5,6 +5,7 @@
 #include "dxgiwaitable.h"
 #include "d3d11composition.h"
 #include "d3d11decodecompletion.h"
+#include "d3d11fencewait.h"
 #include "d3d11pyrowave.h"
 #include "d3d11presentpolicy.h"
 #include "hdr10metadata.h"
@@ -287,11 +288,7 @@ private:
     void stopDecodeCompletionWatch();
     D3D11DecodeCompletion::Log m_DecodeCompletionLog;
     // Decode-ready waits that ran past the 50 ms deadline.
-    unsigned m_SlowDecodeReadyWaits = 0;
-    unsigned m_ConsecutiveSlowDecodeReadyWaits = 0;
-    unsigned m_ConsecutiveStalledDecodeReadyWaits = 0;
-    static constexpr unsigned kMaxConsecutiveSlowDecodeReadyWaits = 120;
-    static constexpr unsigned kMaxConsecutiveStalledDecodeReadyWaits = 10;
+    D3D11FenceWait::SlowDecodeTolerance m_SlowDecodeTolerance;
     std::thread m_DecodeCompletionThread;
     HANDLE m_DecodeCompletionEvent = nullptr;
     HANDLE m_DecodeCompletionStopEvent = nullptr;
