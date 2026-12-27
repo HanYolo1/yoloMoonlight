@@ -87,6 +87,19 @@ inline int pressedAction(const Bindings& bindings, int buttons)
     return NoAction;
 }
 
+// True if these buttons look like the start of a press hotkey, so that mouse control
+// doesn't click with the rest of it. Buttons that mouse control uses itself don't count
+// on their own: only another one, such as Select, shows that a hotkey is meant.
+inline bool startsHotkey(const Bindings& bindings, int buttons)
+{
+    constexpr int mouseControl = A | B | X | LeftShoulder | RightShoulder | Up | Down | Left | Right;
+    if ((buttons & ~mouseControl) == 0) return false;
+    for (int action = 0; action < ActionCount; ++action) {
+        if (!isHold(action) && (bindings.buttons[action] & buttons) == buttons) return true;
+    }
+    return false;
+}
+
 // Returns the other action that would get in the way of these buttons, or NoAction.
 // Buttons go down one at a time, so a press hotkey contained in a larger
 // combination would always run first. A hold hotkey inside a larger press

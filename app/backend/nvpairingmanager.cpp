@@ -47,7 +47,9 @@ QByteArray
 NvPairingManager::generateRandomBytes(int length)
 {
     char* data = static_cast<char*>(alloca(length));
-    RAND_bytes(reinterpret_cast<unsigned char*>(data), length);
+    if (RAND_bytes(reinterpret_cast<unsigned char*>(data), length) != 1) {
+        throw std::runtime_error("Unable to generate random data");
+    }
     return QByteArray(data, length);
 }
 
@@ -82,7 +84,8 @@ NvPairingManager::encrypt(const QByteArray& plaintext, const QByteArray& key)
 QByteArray
 NvPairingManager::decrypt(const QByteArray& ciphertext, const QByteArray& key)
 {
-    if (ciphertext.isEmpty()) {
+    // This comes from the host. Without padding, only whole blocks can be decrypted.
+    if (ciphertext.isEmpty() || ciphertext.size() % 16 != 0) {
         return QByteArray();
     }
 
@@ -143,6 +146,10 @@ NvPairingManager::getSignatureFromPemCert(const QByteArray& certificate)
     X509* cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
     BIO_free_all(bio);
 
+    if (cert == nullptr) {
+        return QByteArray();
+    }
+
     QByteArray signature = getSignatureFromCert(cert);
     X509_free(cert);
 
@@ -162,15 +169,21 @@ NvPairingManager::verifySignature(const QByteArray& data, const QByteArray& sign
     X509* cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
     BIO_free_all(bio);
 
-    EVP_PKEY* pubKey = X509_get_pubkey(cert);
-    THROW_BAD_ALLOC_IF_NULL(pubKey);
+    // Qt can accept a certificate that OpenSSL can't read, and the host chooses it
+    EVP_PKEY* pubKey = cert != nullptr ? X509_get_pubkey(cert) : nullptr;
+    if (pubKey == nullptr) {
+        X509_free(cert);
+        return false;
+    }
 
     EVP_MD_CTX* mdctx = EVP_MD_CTX_create();
     THROW_BAD_ALLOC_IF_NULL(mdctx);
 
-    EVP_DigestVerifyInit(mdctx, nullptr, EVP_sha256(), nullptr, pubKey);
-    EVP_DigestVerifyUpdate(mdctx, data.data(), data.length());
-    int result = EVP_DigestVerifyFinal(mdctx, reinterpret_cast<unsigned char*>(const_cast<char*>(signature.data())), signature.length());
+    int result = 0;
+    if (EVP_DigestVerifyInit(mdctx, nullptr, EVP_sha256(), nullptr, pubKey) == 1 &&
+            EVP_DigestVerifyUpdate(mdctx, data.data(), data.length()) == 1) {
+        result = EVP_DigestVerifyFinal(mdctx, reinterpret_cast<unsigned char*>(const_cast<char*>(signature.data())), signature.length());
+    }
 
     EVP_PKEY_free(pubKey);
     EVP_MD_CTX_destroy(mdctx);
@@ -208,7 +221,7 @@ NvPairingManager::saltPin(const QByteArray& salt, QString pin)
 NvPairingManager::PairState
 NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverCert)
 {
-    int serverMajorVersion = NvHTTP::parseQuad(appVersion).at(0);
+    int serverMajorVersion = NvHTTP::parseQuad(appVersion).value(0);
     qInfo() << "Pairing with server generation:" << serverMajorVersion;
 
     QCryptographicHash::Algorithm hashAlgo;
@@ -295,7 +308,8 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
     challengeResponse.append(clientSecretData);
 
     QByteArray paddedHash = QCryptographicHash::hash(challengeResponse, hashAlgo);
-    paddedHash.resize(32);
+    // SHA-1 is shorter. resize() would leave the rest uninitialized.
+    paddedHash.append(QByteArray(32 - paddedHash.size(), 0));
     QByteArray encryptedChallengeResponseHash = encrypt(paddedHash, aesKey);
     QString respXml = m_Http.openConnectionToString(m_Http.m_BaseUrlHttp,
                                                     "pair",

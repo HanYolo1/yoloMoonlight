@@ -2054,7 +2054,9 @@ void Session::notifyMouseEmulationMode(bool enabled)
     // We re-use the status update overlay for mouse mode notification
     if (m_MouseEmulationRefCount > 0) {
         m_OverlayManager.setStatusMessage(Overlay::StatusSource::Mouse,
-                                         "Gamepad mouse mode active\nLong press Start to deactivate");
+                                         m_Preferences->gamepadHotkeyBindings().buttons[GamepadHotkeys::ToggleMouse] == GamepadHotkeys::Start ?
+                                             "Gamepad mouse mode active\nLong press Start to deactivate" :
+                                             "Gamepad mouse mode active\nHold its hotkey again to deactivate");
     }
     else {
         m_OverlayManager.setStatusMessage(Overlay::StatusSource::Mouse, "");

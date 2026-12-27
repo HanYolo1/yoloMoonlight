@@ -763,6 +763,19 @@ NvHTTP::openConnection(QUrl baseUrl,
         ? network->post(request, QByteArray()) : network->get(request);
     if (powerAction) connect(reply, &QObject::destroyed, network, &QObject::deleteLater);
 
+    // A certificate that the system trusts causes no SSL error, so handleSslErrors() alone
+    // would accept any trusted certificate instead of the paired one. This runs before any
+    // HTTP data is sent.
+    bool wrongPeer = false;
+    if (!powerAction) {
+        pairedPeerConnection = connect(reply, &QNetworkReply::encrypted, this, [this, reply, &wrongPeer] {
+            if (m_ServerCert.isNull() || reply->sslConfiguration().peerCertificate() != m_ServerCert) {
+                wrongPeer = true;
+                reply->abort();
+            }
+        });
+    }
+
     // Run the request with a timeout if requested
     QEventLoop loop;
     QString headerError;
@@ -859,7 +872,7 @@ NvHTTP::openConnection(QUrl baseUrl,
             qWarning() << command << "request failed with error:" << reply->error();
         }
 
-        if (reply->error() == QNetworkReply::SslHandshakeFailedError) {
+        if (wrongPeer || reply->error() == QNetworkReply::SslHandshakeFailedError) {
             // This will trigger falling back to HTTP for the serverinfo query
             // then pairing again to get the updated certificate.
             GfeHttpResponseException exception(401, "Server certificate mismatch");

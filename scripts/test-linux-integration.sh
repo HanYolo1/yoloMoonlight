@@ -37,3 +37,7 @@ run_suite qml/calibration-hosts tst_calibrationhosts
 run_suite qml/controller-navigation tst_controllernavigation
 run_suite pyrowave/udpaddress tst_pyrowaveudpaddress
 run_suite pyrowave/d3d11interop tst_pyrowaved3d11interop
+run_suite input/gamepadhotkeys tst_gamepadhotkeys
+run_suite input/touchpadmouse tst_touchpadmouse
+run_suite power/poweractions tst_poweractions
+run_suite backend/pairing tst_pairing

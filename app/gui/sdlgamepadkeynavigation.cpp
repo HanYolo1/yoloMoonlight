@@ -398,7 +398,12 @@ void SdlGamepadKeyNavigation::onPollingTimerFired()
                 }
             }
             if (!m_Gamepads.isEmpty()) noteController(m_Gamepads.first());
-            else { m_InputMethod = "keyboard"; m_ControllerFamily = "xbox"; }
+            else {
+                m_InputMethod = "keyboard";
+                m_ControllerFamily = "xbox";
+                // Nothing is left to press the buttons on
+                cancelButtonCapture();
+            }
             emit navigationStateChanged();
             break;
         case SDL_CONTROLLERDEVICEADDED:

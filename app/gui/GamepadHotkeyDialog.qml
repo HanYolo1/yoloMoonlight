@@ -55,6 +55,8 @@ NavigableDialog {
     }
 
     tabNavigation: false
+    // While it waits for buttons, Escape only stops the waiting
+    closePolicy: listening ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     enter: Transition { }
     exit: Transition { }
     width: Math.min(Style.px(640, hostWindow), (Overlay.overlay ? Overlay.overlay.width : 800) - Style.px(48, hostWindow))
@@ -70,6 +72,10 @@ NavigableDialog {
     contentItem: FocusScope {
         focus: true
         implicitHeight: column.implicitHeight
+        Keys.onEscapePressed: function(event) {
+            event.accepted = dialog.listening
+            if (dialog.listening) SdlGamepadKeyNavigation.cancelButtonCapture()
+        }
         Column {
             id: column
             width: parent.width

@@ -187,11 +187,31 @@ private slots:
         QVERIFY_EXCEPTION_THROWN(client->requestHostSleep(), std::exception);
         QCOMPARE(server.requests.size(), 2); QCOMPARE(server.posts(), 0); QCOMPARE(server.connections, 2);
     }
-    void genericLegacyTrustedPeerBehaviorIsPreserved() {
-        trust({wrong.certificate}); TlsServer server(wrong); server.results = {{"legacy"}};
-        QScopedPointer<NvHTTP> client(http(server));
-        QCOMPARE(client->openConnectionToString(client->m_BaseUrlHttps, "serverinfo", {}, 2000, NvHTTP::NVLL_NONE), QString("legacy"));
-        QCOMPARE(server.requests.size(), 1); QVERIFY(server.requests[0].line.contains("uniqueid="));
+    // Every other request, such as a launch with its input key, needs the paired certificate too.
+    void ordinaryRequestRejectsWrongPeer() {
+        for (const bool trusted : {true, false}) {
+            if (trusted) trust({wrong.certificate});
+            else trust({});
+            TlsServer server(wrong); server.results = {{"impostor"}};
+            QScopedPointer<NvHTTP> client(http(server));
+            try {
+                client->openConnectionToString(client->m_BaseUrlHttps, "serverinfo", {}, 2000, NvHTTP::NVLL_NONE);
+                QFAIL("The wrong certificate was accepted");
+            } catch (const GfeHttpResponseException& e) {
+                QCOMPARE(e.getStatusCode(), 401); // Lets the host be paired again
+            }
+            QCOMPARE(server.connections, 1); QVERIFY(server.requests.isEmpty());
+        }
+    }
+    void ordinaryRequestAcceptsPairedPeer() {
+        for (const bool trusted : {true, false}) {
+            if (trusted) trust({paired.certificate});
+            else trust({});
+            TlsServer server(paired); server.results = {{"paired"}};
+            QScopedPointer<NvHTTP> client(http(server));
+            QCOMPARE(client->openConnectionToString(client->m_BaseUrlHttps, "serverinfo", {}, 2000, NvHTTP::NVLL_NONE), QString("paired"));
+            QCOMPARE(server.requests.size(), 1); QVERIFY(server.requests[0].line.contains("uniqueid="));
+        }
     }
     void discoveryMetadataAndDowngrade() {
         QVERIFY(PowerActions::advertised(capabilities("<DisplayModes><Mode>nested</Mode></DisplayModes>")));

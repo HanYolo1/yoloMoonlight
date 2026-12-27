@@ -25,6 +25,14 @@ yoloMoonlight builds are published as prereleases, so GitHub doesn't show them a
  - Gamepad support with force feedback and motion controls for up to 16 players
  - Support for both pointer capture (for games) and direct mouse control (for remote desktop)
  - Support for passing system-wide keyboard shortcuts like Alt+Tab to the host
+
+This fork also has:
+ - VRR frame pacing for variable refresh rate displays
+ - PyroWave, a low-latency video codec for fast local networks (needs a host that supports it)
+ - A menu inside the stream with settings, performance graphs and recent problems
+ - Controller hotkeys and buttons that you can change, and a PlayStation touchpad that can act as a trackpad
+ - Menus made for a controller and a 4K TV
+ - DualSense haptics and Steam Controller (2026) support
  
 ## Building
 

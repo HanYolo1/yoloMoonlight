@@ -1061,8 +1061,8 @@ static void testHostQuitCombo()
     send(combo | PADDLE1_FLAG | LEFT_GRIP_TOUCH_FLAG);
     check(quitEvents() == 1 && g_HostStates.empty(), "held quit combination is consumed without repeating the event");
     send(combo & ~RB_FLAG);
-    check(g_HostStates.size() == 1 && g_HostStates[0].flags == (combo & ~RB_FLAG),
-          "releasing one combo button resumes ordinary forwarding");
+    check(g_HostStates.size() == 1 && g_HostStates[0].flags == 0 && g_HostStates[0].lt == 4 && g_HostStates[0].rsY == 9,
+          "releasing one combo button resumes forwarding, without the buttons that are still held");
     g_HostStates.clear();
     send(combo);
     check(quitEvents() == 2 && g_HostStates.size() == 1 && neutral(g_HostStates[0]),
@@ -1168,6 +1168,12 @@ static void testHostCustomHotkeys()
           (int)(uintptr_t)g_SdlEvents[0].user.data1 == GamepadHotkeys::ToggleStats,
           "a custom hotkey posts its action once per press");
     check(g_HostStates.size() == 1 && g_HostStates[0].flags == 0, "a custom hotkey is held back from the host");
+    send(RS_CLK_FLAG | A_FLAG);
+    check(g_HostStates.back().flags == B_FLAG, "the rest of a hotkey stays hidden while it is let go");
+    send(0);
+    send(RS_CLK_FLAG);
+    check(g_HostStates.back().flags == RS_CLK_FLAG, "a hotkey button reaches the host when it is pressed again");
+    send(LS_CLK_FLAG | RS_CLK_FLAG);
     SteamControllerHost::notifyWindowFocus(false, false);
     check(g_SdlEvents.empty(), "focus loss discards the queued hotkey");
 

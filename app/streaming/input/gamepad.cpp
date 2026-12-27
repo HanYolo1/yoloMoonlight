@@ -516,7 +516,35 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
             state->mouseHotkeyDownTime = SDL_GetTicks();
         }
 
-        if (state->mouseEmulationTimer != 0) {
+        // Check on presses only. Releasing one button of a larger combination
+        // must not trigger the hotkey for the buttons that are still held.
+        const int hotkey = GamepadHotkeys::pressedAction(m_GamepadHotkeys, state->heldButtons);
+        if (hotkey != GamepadHotkeys::NoAction &&
+                (hotkey != GamepadHotkeys::Disconnect || qgetenv("NO_GAMEPAD_QUIT") != "1") &&
+                (hotkey != GamepadHotkeys::ToggleTouchpad || hasMouseTouchpad(state))) {
+            // The same press must not toggle mouse emulation when it is released
+            state->mouseHotkeyHeld = false;
+
+            // An earlier button of the combination can be holding a mouse button down
+            releaseGamepadMouseButtons(state);
+
+            if (hotkey == GamepadHotkeys::ToggleTouchpad) {
+                toggleTouchpadMouse(state);
+            }
+            else {
+                performGamepadHotkey(hotkey);
+            }
+
+            // Clear buttons down on this gamepad. They stay hidden from the game until
+            // they are released, or the next stick movement would press them again.
+            state->hiddenButtons |= state->heldButtons;
+            updateSentButtons(state);
+            LiSendMultiControllerEvent(state->index, m_GamepadMask,
+                                       0, 0, 0, 0, 0, 0, 0);
+            return;
+        }
+
+        if (state->mouseEmulationTimer != 0 && !GamepadHotkeys::startsHotkey(m_GamepadHotkeys, state->heldButtons)) {
             if (mouseButton != 0) {
                 LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, mouseButton);
                 state->mouseButtonsDown |= button;
@@ -533,28 +561,6 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
             else if (event->button == SDL_CONTROLLER_BUTTON_DPAD_LEFT) {
                 LiSendHScrollEvent(-1);
             }
-        }
-
-        // Check on presses only. Releasing one button of a larger combination
-        // must not trigger the hotkey for the buttons that are still held.
-        const int hotkey = GamepadHotkeys::pressedAction(m_GamepadHotkeys, state->heldButtons);
-        if (hotkey != GamepadHotkeys::NoAction &&
-                (hotkey != GamepadHotkeys::Disconnect || qgetenv("NO_GAMEPAD_QUIT") != "1") &&
-                (hotkey != GamepadHotkeys::ToggleTouchpad || hasMouseTouchpad(state))) {
-            // The same press must not toggle mouse emulation when it is released
-            state->mouseHotkeyHeld = false;
-
-            if (hotkey == GamepadHotkeys::ToggleTouchpad) {
-                toggleTouchpadMouse(state);
-            }
-            else {
-                performGamepadHotkey(hotkey);
-            }
-
-            // Clear buttons down on this gamepad
-            LiSendMultiControllerEvent(state->index, m_GamepadMask,
-                                       0, 0, 0, 0, 0, 0, 0);
-            return;
         }
 
         if (button == TOUCHPAD_FLAG && state->touchpadMouseActive) {
@@ -1045,6 +1051,7 @@ void SdlInputHandler::handleControllerDeviceEvent(SDL_ControllerDeviceEvent* eve
             }
 
             releaseTouchpadMouse(state);
+            releaseGamepadMouseButtons(state);
 
             if (state->hapticsAttached) DualSenseHaptics::detach(state->index);
             SDL_GameControllerClose(state->controller);

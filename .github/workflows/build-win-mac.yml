@@ -213,6 +213,22 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "$name failed: $LASTEXITCODE" }
           }
 
+      - name: Test controller hotkeys, touchpad and HDR metadata (Windows x64)
+        timeout-minutes: 2
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          QT_PATH: ${{ github.workspace }}\..\Qt\${{ matrix.qt_version }}\msvc2022_64\bin
+        run: |
+          $deploy = (Resolve-Path build/deploy-x64-release).Path
+          $env:Path = "$deploy;$env:QT_PATH;$env:Path"
+          foreach ($name in @('tst_gamepadhotkeys.exe', 'tst_touchpadmouse.exe', 'tst_hdr10metadata.exe')) {
+            $test = @(Get-ChildItem build/tests-vrr -Recurse -Filter $name | Where-Object { $_.Directory.Name -eq 'release' })
+            if ($test.Count -ne 1) { throw "Missing or ambiguous test $name" }
+            & $test[0].FullName
+            if ($LASTEXITCODE -ne 0) { throw "$name failed: $LASTEXITCODE" }
+          }
+
       - name: Test DualSense haptics (Windows x64)
         timeout-minutes: 2
         if: runner.os == 'Windows'
@@ -347,6 +363,8 @@ jobs:
           build/tests-macos/vrr/tst_vrrrenderpolicy
           build/tests-macos/haptics/tst_dualsensehaptics
           build/tests-macos/input/tst_toleranceinput
+          build/tests-macos/input/tst_gamepadhotkeys
+          build/tests-macos/input/tst_touchpadmouse
           build/tests-macos/qml/tst_controllernavigation
           build/tests-macos/qml/tst_calibrationhosts
           build/tests-macos/pyrowave/tst_pyrowavesdp
