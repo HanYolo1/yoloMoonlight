@@ -279,8 +279,12 @@ Item {
             // in the presentation itself to synchronize
             // with Session.exec() which requires no concurrent
             // gamepad usage.
-            segue.disconnectHint = qsTr("Tip:") + " " + qsTr("Press %1 to disconnect your session").arg(SdlGamepadKeyNavigation.getConnectedGamepads() > 0 ?
-                                                  qsTr("Start+Select+L1+R1") : qsTr("Ctrl+Alt+Shift+Q"))
+            const disconnectButtons = StreamingPreferences.gamepadHotkeys[StreamingPreferences.GH_DISCONNECT]
+            segue.disconnectHint = qsTr("Tip:") + " " + qsTr("Press %1 to disconnect your session").arg(
+                        SdlGamepadKeyNavigation.getConnectedGamepads() > 0 && disconnectButtons !== 0 ?
+                            SdlGamepadKeyNavigation.buttonNames(disconnectButtons, SdlGamepadKeyNavigation.controllerFamily,
+                                                                StreamingPreferences.swapFaceButtons) :
+                            qsTr("Ctrl+Alt+Shift+Q"))
 
             // Stop GUI gamepad usage now
             SdlGamepadKeyNavigation.disable()

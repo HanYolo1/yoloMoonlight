@@ -10,11 +10,25 @@
 #endif
 
 #include "settings/mappingmanager.h"
+#include "streaming/input/gamepadhotkeys.h"
+
+#include <utility>
 
 #define AXIS_NAVIGATION_REPEAT_DELAY 150
 
 static constexpr int TriggerPressThreshold = SDL_JOYSTICK_AXIS_MAX * 60 / 100;
 static constexpr int TriggerReleaseThreshold = SDL_JOYSTICK_AXIS_MAX * 40 / 100;
+
+static Uint8 swappedFaceButton(Uint8 button)
+{
+    switch (button) {
+    case SDL_CONTROLLER_BUTTON_A: return SDL_CONTROLLER_BUTTON_B;
+    case SDL_CONTROLLER_BUTTON_B: return SDL_CONTROLLER_BUTTON_A;
+    case SDL_CONTROLLER_BUTTON_X: return SDL_CONTROLLER_BUTTON_Y;
+    case SDL_CONTROLLER_BUTTON_Y: return SDL_CONTROLLER_BUTTON_X;
+    default: return button;
+    }
+}
 
 SdlGamepadKeyNavigation::SdlGamepadKeyNavigation(StreamingPreferences* prefs)
     : m_Prefs(prefs),
@@ -95,6 +109,7 @@ void SdlGamepadKeyNavigation::disable()
     }
 
     m_Enabled = false;
+    cancelButtonCapture();
     m_HeldTriggers.clear();
     releaseControllerKeys();
     updateTimerState();
@@ -111,7 +126,10 @@ void SdlGamepadKeyNavigation::disable()
 
 void SdlGamepadKeyNavigation::notifyWindowFocus(bool hasFocus, bool visible)
 {
-    if (!hasFocus) releaseControllerKeys();
+    if (!hasFocus) {
+        releaseControllerKeys();
+        cancelButtonCapture();
+    }
     if (hasFocus && !m_HasFocus) m_FirstPoll = true;
     m_HasFocus = hasFocus;
     m_WindowVisible = visible;
@@ -189,6 +207,13 @@ void SdlGamepadKeyNavigation::onPollingTimerFired()
                     const auto key = m_PressedControllerKeys.take(buttonId);
                     if (key.window) sendKey(type, key.key, key.modifiers, key.window);
                 }
+                else if (m_CapturingButtons) {
+                    captureButton(event.cbutton);
+                }
+                break;
+            }
+            if (m_CapturingButtons) {
+                captureButton(event.cbutton);
                 break;
             }
             // SDL buttons do not repeat. Duplicate downs must not apply a
@@ -209,20 +234,7 @@ void SdlGamepadKeyNavigation::onPollingTimerFired()
 
             // Swap face buttons if needed
             if (m_Prefs->swapFaceButtons) {
-                switch (event.cbutton.button) {
-                case SDL_CONTROLLER_BUTTON_A:
-                    event.cbutton.button = SDL_CONTROLLER_BUTTON_B;
-                    break;
-                case SDL_CONTROLLER_BUTTON_B:
-                    event.cbutton.button = SDL_CONTROLLER_BUTTON_A;
-                    break;
-                case SDL_CONTROLLER_BUTTON_X:
-                    event.cbutton.button = SDL_CONTROLLER_BUTTON_Y;
-                    break;
-                case SDL_CONTROLLER_BUTTON_Y:
-                    event.cbutton.button = SDL_CONTROLLER_BUTTON_X;
-                    break;
-                }
+                event.cbutton.button = swappedFaceButton(event.cbutton.button);
             }
 
             switch (event.cbutton.button) {
@@ -286,6 +298,11 @@ void SdlGamepadKeyNavigation::onPollingTimerFired()
             m_HeldTriggers.remove({event.cdevice.which, SDL_CONTROLLER_AXIS_TRIGGERRIGHT});
             // A disconnected pad must not leave a pressed key or stale hints.
             releaseControllerKeys();
+            if (event.cdevice.which == m_CaptureController) {
+                m_CaptureController = -1;
+                m_CaptureHeld = m_CaptureButtons = 0;
+                emit buttonCaptureChanged(0);
+            }
             for (int i = m_Gamepads.size() - 1; i >= 0; --i) {
                 if (!SDL_GameControllerGetAttached(m_Gamepads[i])) {
                     SDL_GameControllerClose(m_Gamepads.takeAt(i));
@@ -318,6 +335,11 @@ void SdlGamepadKeyNavigation::onPollingTimerFired()
     }
 
     if (!m_HasFocus) {
+        return;
+    }
+
+    // Sticks and triggers must not move focus while a combination is recorded
+    if (m_CapturingButtons) {
         return;
     }
 
@@ -403,6 +425,104 @@ void SdlGamepadKeyNavigation::onPollingTimerFired()
             m_LastAxisNavigationEventTime = SDL_GetTicks();
         }
     }
+}
+
+void SdlGamepadKeyNavigation::startButtonCapture()
+{
+    m_CaptureController = -1;
+    m_CaptureHeld = m_CaptureButtons = 0;
+    m_CapturingButtons = true;
+}
+
+void SdlGamepadKeyNavigation::cancelButtonCapture()
+{
+    if (m_CapturingButtons) finishButtonCapture(0);
+}
+
+void SdlGamepadKeyNavigation::finishButtonCapture(int buttons)
+{
+    m_CapturingButtons = false;
+    m_CaptureController = -1;
+    m_CaptureHeld = m_CaptureButtons = 0;
+    suppressHeldTriggers();
+    emit buttonCaptureFinished(buttons);
+}
+
+void SdlGamepadKeyNavigation::captureButton(const SDL_ControllerButtonEvent& event)
+{
+    if (event.button >= GamepadHotkeys::SdlButtonCount) return;
+
+    // A combination has to come from a single controller
+    if (m_CaptureHeld != 0 && event.which != m_CaptureController) return;
+
+    // Record what the stream will see, which is after the face button swap
+    const Uint8 sdlButton = m_Prefs->swapFaceButtons ? swappedFaceButton(event.button) : event.button;
+    const int button = GamepadHotkeys::SdlButtonMap[sdlButton];
+    if (event.type == SDL_CONTROLLERBUTTONDOWN) {
+        m_CaptureController = event.which;
+        m_CaptureHeld |= button;
+        // Keep the largest set held together, whatever order it is released in
+        if (GamepadHotkeys::buttonCount(m_CaptureHeld) >= GamepadHotkeys::buttonCount(m_CaptureButtons)) {
+            m_CaptureButtons = m_CaptureHeld;
+            emit buttonCaptureChanged(m_CaptureButtons);
+        }
+    }
+    else if (m_CaptureHeld & button) {
+        // Ignore the release of a button that was already down at the start
+        m_CaptureHeld &= ~button;
+        if (m_CaptureHeld == 0) finishButtonCapture(m_CaptureButtons);
+    }
+}
+
+QString SdlGamepadKeyNavigation::buttonNames(int buttons, const QString& family, bool swapFaceButtons)
+{
+    using namespace GamepadHotkeys;
+
+    if (swapFaceButtons) {
+        // The flags hold the swapped buttons, but people press the physical ones
+        const int face = buttons & (A | B | X | Y);
+        buttons &= ~(A | B | X | Y);
+        if (face & A) buttons |= B;
+        if (face & B) buttons |= A;
+        if (face & X) buttons |= Y;
+        if (face & Y) buttons |= X;
+    }
+
+    const bool playStation = family == "playstation";
+    const bool nintendo = family == "nintendo";
+    const auto pick = [&](const QString& xbox, const QString& sony, const QString& switchName) {
+        return playStation ? sony : nintendo ? switchName : xbox;
+    };
+    const std::pair<int, QString> names[] = {
+        {Start, pick(tr("Start"), tr("Start"), tr("Plus"))},
+        {Select, pick(tr("Select"), tr("Select"), tr("Minus"))},
+        {Guide, pick(tr("Xbox button"), tr("PS button"), tr("Home"))},
+        {LeftShoulder, pick("LB", "L1", "L")},
+        {RightShoulder, pick("RB", "R1", "R")},
+        {LeftStick, tr("Left stick click")},
+        {RightStick, tr("Right stick click")},
+        {Up, tr("D-pad up")},
+        {Down, tr("D-pad down")},
+        {Left, tr("D-pad left")},
+        {Right, tr("D-pad right")},
+        // SDL reports face buttons by position. Nintendo prints them mirrored.
+        {A, pick("A", tr("Cross"), "B")},
+        {B, pick("B", tr("Circle"), "A")},
+        {X, pick("X", tr("Square"), "Y")},
+        {Y, pick("Y", tr("Triangle"), "X")},
+        {Misc, pick(tr("Share"), tr("Mic"), tr("Capture"))},
+        {Touchpad, tr("Touchpad click")},
+        {Paddle1, tr("Paddle 1")},
+        {Paddle2, tr("Paddle 2")},
+        {Paddle3, tr("Paddle 3")},
+        {Paddle4, tr("Paddle 4")},
+    };
+
+    QStringList held;
+    for (const auto& name : names) {
+        if (buttons & name.first) held.append(name.second);
+    }
+    return held.join(" + ");
 }
 
 void SdlGamepadKeyNavigation::suppressHeldTriggers()

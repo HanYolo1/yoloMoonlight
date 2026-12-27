@@ -2284,11 +2284,14 @@ retiming VRR.
 
 Input goes from SDL handlers to common-library input APIs and a separate sender.
 The direct Steam Controller (2026) path bypasses SDL's gamepad button handler.
-Its host bridge detects Start+View+LB+RB with a bitmask, queues one stream quit
-event per press unless `NO_GAMEPAD_QUIT=1`, sends a neutral host state, and holds
-the combination back until release. Stream teardown removes pending shortcut
-events. Focus suppression neither triggers the shortcut nor replays a held
-combination to the host.
+Its host bridge matches the disconnect, stats, and frametime graph hotkeys with
+bitmasks and queues one event per press for the streaming loop. It sends a neutral
+host state and holds the combination back until release. `NO_GAMEPAD_QUIT=1`
+disables only the disconnect hotkey. Both input paths take their combinations from
+`StreamingPreferences::gamepadHotkeyBindings()`; the defaults and matching rules are
+in [gamepadhotkeys.h](app/streaming/input/gamepadhotkeys.h). Stream teardown removes
+pending shortcut events. Focus suppression neither triggers a shortcut nor replays
+a held combination to the host.
 
 Windows/Linux DualSense waveform feedback (updated 2026-10-05) runs separately
 from video and ordinary stream audio. A Bluetooth Sony DualSense/Edge with an

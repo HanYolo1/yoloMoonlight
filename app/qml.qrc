@@ -25,6 +25,10 @@
         <file>gui/GameStreamProfile.qml</file>
         <file>gui/SettingsView.qml</file>
         <file>gui/DesktopSettingHint.qml</file>
+        <file>gui/GamepadHotkeyDialog.qml</file>
+        <file>gui/GamepadHotkeyRow.qml</file>
+        <file>gui/ControllerLayoutDialog.qml</file>
+        <file>gui/ControllerPicture.qml</file>
         <file>gui/DesktopSettingsResults.qml</file>
         <file>gui/PyroWaveCalibrationDialog.qml</file>
         <file>gui/CalibrationHostSelection.qml</file>

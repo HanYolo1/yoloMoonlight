@@ -7,7 +7,8 @@ that separate build/deployment step.
 ## User workflow
 
 Enable **Show frametime graph while streaming** in Settings, or toggle it during a
-stream with **Ctrl+Alt+Shift+F** or **Select+L1+R1+Y** (Triangle). It is separate
+stream with **Ctrl+Alt+Shift+F** or **Select+L1+R1+Y** (Triangle). The controller
+combination can be changed in Settings > Input & Controllers. The graph is separate
 from the stats text (Ctrl+Alt+Shift+S / Select+L1+R1+X) and can be shown alone.
 During VRR playback it shows three aligned frametime lanes covering the newest
 240 frames:

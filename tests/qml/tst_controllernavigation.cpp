@@ -460,7 +460,7 @@ private slots:
             }
             QCOMPARE(title->property("text").toString(), model->get(model->indexOfApp(appId)).value("name").toString());
             QCOMPARE(status->property("text").toString(), runningAppId == appId ? QStringLiteral("Resuming…") : QStringLiteral("Starting…"));
-            QVERIFY(hint->property("text").toString().contains("Start+Select+L1+R1"));
+            QVERIFY(hint->property("text").toString().contains("Start + Select + LB + RB"));
             auto* accessibleTitle = QAccessible::queryAccessibleInterface(title);
             QVERIFY(accessibleTitle);
             QCOMPARE(accessibleTitle->role(), QAccessible::Heading);
@@ -890,6 +890,244 @@ private slots:
         QVERIFY(!prefs->autoAdjustBitrate);
     }
 
+
+    void gamepadHotkeyNames() {
+        const int buttons = GamepadHotkeys::Start | GamepadHotkeys::LeftShoulder | GamepadHotkeys::X;
+        QCOMPARE(SdlGamepadKeyNavigation::buttonNames(buttons, "xbox", false), QString("Start + LB + X"));
+        QCOMPARE(SdlGamepadKeyNavigation::buttonNames(buttons, "xbox", true), QString("Start + LB + Y"));
+        QCOMPARE(SdlGamepadKeyNavigation::buttonNames(buttons, "playstation", false), QString("Start + L1 + Square"));
+        QCOMPARE(SdlGamepadKeyNavigation::buttonNames(buttons, "nintendo", false), QString("Plus + L + Y"));
+        QCOMPARE(SdlGamepadKeyNavigation::buttonNames(0, "xbox", false), QString());
+        for (int button : GamepadHotkeys::SdlButtonMap)
+            QVERIFY(!SdlGamepadKeyNavigation::buttonNames(button, "xbox", false).isEmpty());
+    }
+
+    void gamepadHotkeySettings() {
+        QScopedValueRollback<bool> controllerFullscreen(prefs->uiControllerFullscreen, false);
+        QScopedValueRollback<bool> swapped(prefs->swapFaceButtons, false);
+        QScopedValueRollback<QString> inputMethod(navigation->m_InputMethod, QStringLiteral("controller"));
+        prefs->resetGamepadHotkeys();
+        const GamepadHotkeys::Bindings defaults;
+        const auto bound = [&](int action) { return prefs->gamepadHotkeyBindings().buttons[action]; };
+
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral(CONSOLE_MOCKS_PATH));
+        engine.rootContext()->setContextProperty("initialView", QString("qrc:/gui/SettingsView.qml"));
+        engine.rootContext()->setContextProperty("runConfigChecks", false);
+        engine.load(QUrl("qrc:/gui/main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* root = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(root);
+        root->resize(1280, 720);
+        root->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), root);
+        navigation->notifyWindowFocus(true);
+        QMetaObject::invokeMethod(navigation.get(), "onPollingTimerFired");
+        const auto down = [&](Uint8 key) { button(SDL_CONTROLLERBUTTONDOWN, key); };
+        const auto up = [&](Uint8 key) { button(SDL_CONTROLLERBUTTONUP, key); };
+        const auto press = [&](Uint8 key) { down(key); up(key); settleLayout(engine, root); };
+        const auto chord = [&](std::initializer_list<Uint8> keys) {
+            for (Uint8 key : keys) down(key);
+            for (Uint8 key : keys) up(key);
+            settleLayout(engine, root);
+        };
+        auto* page = root->findChild<QQuickItem*>("settingsCategories")->parentItem();
+        page->setProperty("category", 2);
+        auto* dialog = root->findChild<QObject*>("gamepadHotkeyDialog");
+        auto* stats = root->findChild<QQuickItem*>("gamepadHotkeyStats");
+        auto* mouse = root->findChild<QQuickItem*>("gamepadHotkeyMouse");
+        QVERIFY(dialog && stats && mouse);
+        settleLayout(engine, root);
+        QVERIFY(stats->isVisible());
+        QCOMPARE(stats->property("buttonText").toString(), QString("Select + LB + RB + X"));
+        QCOMPARE(mouse->property("buttonText").toString(), QString("Hold Start"));
+        // A test without an attached controller still delivers its button events.
+        dialog->setProperty("hasController", true);
+        const auto openAndListen = [&](QQuickItem* row) {
+            QMetaObject::invokeMethod(page, "focusRow", Q_ARG(QVariant, QVariant::fromValue(row)));
+            press(SDL_CONTROLLER_BUTTON_A);
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            if (navigation->connectedGamepads() == 0)
+                QVERIFY(QMetaObject::invokeMethod(dialog, "listen"));
+            else
+                press(SDL_CONTROLLER_BUTTON_A);
+            QVERIFY(dialog->property("listening").toBool());
+        };
+
+        // Record a new combination. Navigation buttons must not leak out of it.
+        openAndListen(stats);
+        chord({SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_B});
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(bound(GamepadHotkeys::ToggleStats), GamepadHotkeys::Select | GamepadHotkeys::Up | GamepadHotkeys::B);
+        QCOMPARE(stats->property("buttonText").toString(), QString("Select + D-pad up + B"));
+        QTRY_VERIFY(stats->hasActiveFocus());
+
+        // B alone cancels, and a single button or a clash is refused with a reason.
+        openAndListen(stats);
+        press(SDL_CONTROLLER_BUTTON_B);
+        QVERIFY(dialog->property("visible").toBool() && !dialog->property("listening").toBool());
+        QVERIFY(dialog->property("problem").toString().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "listen"));
+        press(SDL_CONTROLLER_BUTTON_X);
+        QVERIFY(dialog->property("problem").toString().contains("at least two"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "listen"));
+        chord({SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START,
+               SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER});
+        QVERIFY(dialog->property("problem").toString().contains("Disconnect from the stream"));
+        // Losing focus, for example to an overlay on the Guide button, stops listening.
+        QVERIFY(QMetaObject::invokeMethod(dialog, "listen"));
+        down(SDL_CONTROLLER_BUTTON_GUIDE);
+        navigation->notifyWindowFocus(false);
+        QVERIFY(!dialog->property("listening").toBool());
+        navigation->notifyWindowFocus(true);
+        up(SDL_CONTROLLER_BUTTON_GUIDE);
+        QCOMPARE(bound(GamepadHotkeys::ToggleStats), GamepadHotkeys::Select | GamepadHotkeys::Up | GamepadHotkeys::B);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        // Mouse control accepts one button, and turning it off keeps that choice.
+        openAndListen(mouse);
+        press(SDL_CONTROLLER_BUTTON_LEFTSTICK);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(mouse->property("buttonText").toString(), QString("Hold Left stick click"));
+        QVERIFY(prefs->setGamepadHotkey(GamepadHotkeys::ToggleMouse, 0));
+        QVERIFY(!prefs->gamepadMouse);
+        QCOMPARE(mouse->property("buttonText").toString(), QString("Off"));
+        QVERIFY(prefs->setGamepadHotkey(GamepadHotkeys::Disconnect, 0));
+
+        prefs->save();
+        prefs->reload();
+        QCOMPARE(bound(GamepadHotkeys::Disconnect), 0);
+        QCOMPARE(bound(GamepadHotkeys::ToggleStats), GamepadHotkeys::Select | GamepadHotkeys::Up | GamepadHotkeys::B);
+        QCOMPARE(bound(GamepadHotkeys::ToggleMouse), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject*>("gamepadHotkeysReset"), "activateSetting"));
+        for (int action = 0; action < GamepadHotkeys::ActionCount; ++action)
+            QCOMPARE(bound(action), defaults.buttons[action]);
+        prefs->save();
+    }
+
+    void controllerLayout() {
+        QScopedValueRollback<bool> controllerFullscreen(prefs->uiControllerFullscreen, false);
+        QScopedValueRollback<bool> swapped(prefs->swapFaceButtons, false);
+        QScopedValueRollback<QString> inputMethod(navigation->m_InputMethod, QStringLiteral("controller"));
+        prefs->resetGamepadHotkeys();
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral(CONSOLE_MOCKS_PATH));
+        engine.rootContext()->setContextProperty("initialView", QString("qrc:/gui/SettingsView.qml"));
+        engine.rootContext()->setContextProperty("runConfigChecks", false);
+        engine.load(QUrl("qrc:/gui/main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* root = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(root);
+        root->resize(1280, 720);
+        if (qEnvironmentVariableIsSet("MOONLIGHT_CONTROLLER_LAYOUT_CAPTURE_4K")) root->resize(3840, 2160);
+        root->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), root);
+        navigation->notifyWindowFocus(true);
+        QMetaObject::invokeMethod(navigation.get(), "onPollingTimerFired");
+        const auto press = [&](Uint8 key) {
+            button(SDL_CONTROLLERBUTTONDOWN, key);
+            button(SDL_CONTROLLERBUTTONUP, key);
+            settleLayout(engine, root);
+        };
+        auto* page = root->findChild<QQuickItem*>("settingsCategories")->parentItem();
+        page->setProperty("category", 2);
+        settleLayout(engine, root);
+        auto* open = root->findChild<QQuickItem*>("controllerLayoutOpen");
+        auto* dialog = root->findChild<QObject*>("controllerLayoutDialog");
+        QVERIFY(open && dialog);
+        QMetaObject::invokeMethod(page, "focusRow", Q_ARG(QVariant, QVariant::fromValue(open)));
+        press(SDL_CONTROLLER_BUTTON_A);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto* picture = dialog->findChild<QQuickItem*>("controllerPicture");
+        auto* note = dialog->findChild<QQuickItem*>("controllerLayoutNote");
+        QVERIFY(picture && note);
+        QVERIFY(dialog->property("height").toReal() <= root->height());
+        const auto labels = [&] {
+            QStringList shown;
+            for (auto* child : picture->childItems())
+                if (child->objectName().startsWith("controllerLabel") && child->isVisible())
+                    shown.append(child->property("text").toString());
+            shown.sort();
+            return shown;
+        };
+        const auto capture = [&](const char* name) {
+            const QString directory = qEnvironmentVariable("MOONLIGHT_CONTROLLER_LAYOUT_CAPTURE_DIR");
+            if (directory.isEmpty()) return;
+            QTest::qWait(150);
+            root->grabWindow().save(directory + "/controller-layout-" + name + ".png");
+        };
+        QCOMPARE(labels().size(), 14);
+        QVERIFY(labels().contains("LT") && labels().contains("Xbox button"));
+        capture("games");
+        prefs->setProperty("swapFaceButtons", true);
+        QVERIFY(labels().contains("A sends B"));
+        capture("swapped");
+
+        // Change A with the controller alone. The swap still decides the default.
+        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        press(SDL_CONTROLLER_BUTTON_B); // The swap also applies in menus
+        QCOMPARE(dialog->property("mode").toString(), QString("buttons"));
+        press(SDL_CONTROLLER_BUTTON_B);
+        QCOMPARE(dialog->property("mode").toString(), QString("targets"));
+        capture("targets");
+        press(SDL_CONTROLLER_BUTTON_A);
+        QCOMPARE(dialog->property("mode").toString(), QString("buttons"));
+        press(SDL_CONTROLLER_BUTTON_B);
+        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN); // from B, the current target, to X
+        press(SDL_CONTROLLER_BUTTON_B);
+        QCOMPARE(prefs->gamepadButtonMapping().sent[0], int(GamepadHotkeys::X));
+        QVERIFY(labels().contains("A sends X"));
+        // Every row must be reachable and scrolled into view.
+        auto* rows = dialog->findChild<QQuickItem*>("controllerLayoutRows");
+        QVERIFY(rows);
+        for (int i = 0; i < GamepadHotkeys::SdlButtonCount; ++i) press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        auto* focused = root->activeFocusItem();
+        QCOMPARE(focused->property("text").toString(), QString("Restore default buttons"));
+        const qreal top = focused->mapToItem(rows, QPointF()).y();
+        QVERIFY(top >= 0 && top + focused->height() <= rows->height() + 1);
+        prefs->save();
+        prefs->reload();
+        QCOMPARE(prefs->gamepadButtonMapping().sent[0], int(GamepadHotkeys::X));
+        press(SDL_CONTROLLER_BUTTON_DPAD_UP);
+        capture("buttons");
+        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        press(SDL_CONTROLLER_BUTTON_B);
+        QCOMPARE(prefs->gamepadButtonMapping().sent[0], 0);
+        press(SDL_CONTROLLER_BUTTON_A);
+        QCOMPARE(dialog->property("mode").toString(), QString("views"));
+        QVERIFY(dialog->property("visible").toBool());
+
+        // With A and B swapped, the physical B button clicks the left mouse button.
+        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        QCOMPARE(dialog->property("view").toInt(), 2);
+        QCOMPARE(labels().filter("click").size(), 3);
+        QVERIFY(note->property("text").toString().contains("Hold Start"));
+        capture("mouse");
+        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        press(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        QCOMPARE(labels(), QStringList({"LB", "RB", "Select", "Y"}));
+        prefs->setProperty("swapFaceButtons", false);
+        QCOMPARE(labels(), QStringList({"LB", "RB", "Select", "X"}));
+        QCOMPARE(note->property("text").toString(), QString("Press Select + LB + RB + X together."));
+        capture("hotkey");
+        QVERIFY(prefs->setGamepadHotkey(GamepadHotkeys::ToggleStats, 0));
+        QVERIFY(labels().isEmpty());
+        QCOMPARE(note->property("text").toString(), QString("This hotkey is off."));
+        prefs->resetGamepadHotkeys();
+        navigation->m_ControllerFamily = "playstation";
+        emit navigation->navigationStateChanged();
+        dialog->setProperty("view", 0);
+        QVERIFY(labels().contains("Triangle") && labels().contains("L2"));
+        capture("playstation");
+        navigation->m_ControllerFamily = "xbox";
+        emit navigation->navigationStateChanged();
+        press(SDL_CONTROLLER_BUTTON_B);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(open->hasActiveFocus());
+        prefs->save();
+    }
 
     void controllerFamiliesAndPrompts() {
 #if SDL_VERSION_ATLEAST(2, 0, 14)

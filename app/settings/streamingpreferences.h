@@ -6,6 +6,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include "vrrtimingoptions.h"
+#include "../streaming/input/gamepadhotkeys.h"
 
 class StreamingPreferences : public QObject
 {
@@ -213,6 +214,9 @@ public:
     Q_PROPERTY(bool configurationWarnings MEMBER configurationWarnings NOTIFY configurationWarningsChanged)
     Q_PROPERTY(bool richPresence MEMBER richPresence NOTIFY richPresenceChanged)
     Q_PROPERTY(bool gamepadMouse MEMBER gamepadMouse NOTIFY gamepadMouseChanged)
+    // Buttons for each GamepadHotkeys::Action, with 0 for an action that is off
+    Q_PROPERTY(QVariantList gamepadHotkeys READ gamepadHotkeyList NOTIFY gamepadHotkeysChanged)
+    Q_PROPERTY(QVariantList gamepadButtonMap READ gamepadButtonMapList NOTIFY gamepadButtonMapChanged)
     Q_PROPERTY(bool detectNetworkBlocking MEMBER detectNetworkBlocking NOTIFY detectNetworkBlockingChanged)
     Q_PROPERTY(bool showPerformanceOverlay MEMBER showPerformanceOverlay NOTIFY showPerformanceOverlayChanged)
     Q_PROPERTY(bool showFrametimeGraph MEMBER showFrametimeGraph NOTIFY showFrametimeGraphChanged)
@@ -254,6 +258,29 @@ public:
     Q_PROPERTY(Language language MEMBER language NOTIFY languageChanged);
 
     Q_INVOKABLE bool retranslate();
+
+    enum GamepadHotkey {
+        GH_DISCONNECT = GamepadHotkeys::Disconnect,
+        GH_STATS = GamepadHotkeys::ToggleStats,
+        GH_TIMING_GRAPH = GamepadHotkeys::ToggleTimingGraph,
+        GH_MOUSE = GamepadHotkeys::ToggleMouse,
+    };
+    Q_ENUM(GamepadHotkey)
+    GamepadHotkeys::Bindings gamepadHotkeyBindings() const;
+    QVariantList gamepadHotkeyList() const;
+    // Set the buttons for an action. 0 turns the hotkey off. Returns false if
+    // the buttons can't be used for this action.
+    Q_INVOKABLE bool setGamepadHotkey(int action, int buttons);
+    // Returns the action whose hotkey clashes with these buttons, or -1.
+    Q_INVOKABLE int gamepadHotkeyConflict(int action, int buttons) const;
+    Q_INVOKABLE void resetGamepadHotkeys();
+
+    // What each controller button sends to games, indexed by SDL_GameControllerButton:
+    // a GamepadHotkeys::Button, 0 for the default or -1 for nothing
+    GamepadHotkeys::ButtonMapping gamepadButtonMapping() const { return m_GamepadButtonMapping; }
+    QVariantList gamepadButtonMapList() const;
+    Q_INVOKABLE bool setGamepadButtonMapping(int button, int sent);
+    Q_INVOKABLE void resetGamepadButtonMapping();
     Q_INVOKABLE void openDiagnosticsFolder();
     Q_INVOKABLE void exportLatestDiagnostics();
     void setDiagnosticsStatus(const QString& message);
@@ -337,6 +364,8 @@ public:
     int steamControllerHapticMasterGain;  // dB written as setting 76 in the link settings (0 = not written, 6, 12)
 
 private:
+    GamepadHotkeys::Bindings m_GamepadHotkeys;
+    GamepadHotkeys::ButtonMapping m_GamepadButtonMapping;
     VrrTimingOptions m_VrrTimingOptions = VrrTimingOptions::preset(1);
 
 signals:
@@ -378,6 +407,8 @@ signals:
     void configurationWarningsChanged();
     void richPresenceChanged();
     void gamepadMouseChanged();
+    void gamepadHotkeysChanged();
+    void gamepadButtonMapChanged();
     void detectNetworkBlockingChanged();
     void showPerformanceOverlayChanged();
     void showFrametimeGraphChanged();
