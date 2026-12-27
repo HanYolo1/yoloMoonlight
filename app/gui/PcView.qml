@@ -403,8 +403,9 @@ CenteredGridView {
         title: qsTr("Pair PC")
         standardButtons: Dialog.Cancel
         closePolicy: Popup.CloseOnEscape
+        width: Math.min(Style.px(560, hostWindow), Overlay.overlay ? Overlay.overlay.width : 800)
         ColumnLayout {
-            width: Math.min(Style.px(496, pairDialog.hostWindow), (Overlay.overlay ? Overlay.overlay.width : 800) - 2 * pairDialog.padding)
+            width: pairDialog.availableWidth
             spacing: Style.px(24, pairDialog.hostWindow)
             ConsoleText { Layout.fillWidth: true; text: qsTr("Enter this PIN on your host PC."); wrapMode: Text.Wrap }
             ConsoleText { text: pairDialog.pin; font.pixelSize: Style.typePx(56, pairDialog.hostWindow); font.weight: Font.DemiBold; font.letterSpacing: Style.px(8, pairDialog.hostWindow) }
