@@ -103,10 +103,10 @@ static void testSaving()
     QTemporaryDir temporary;
     const QString folder = temporary.path() + "/new/Moonlight";
     const QDateTime time(QDate(2026, 12, 27), QTime(9, 8, 7));
-    const Screenshot small = row(false, false, {0xFF030201, 0x00FFFFFF});
-    assert(Screenshots::save(small, folder, "Tom Clancy's: \"A/B\"?", time));
-    assert(Screenshots::save(small, folder, "Tom Clancy's: \"A/B\"?", time));
-    assert(Screenshots::save(small, folder, "...", time) && Screenshots::save(small, folder, "", time));
+    const Screenshot tiny = row(false, false, {0xFF030201, 0x00FFFFFF});
+    assert(Screenshots::save(tiny, folder, "Tom Clancy's: \"A/B\"?", time));
+    assert(Screenshots::save(tiny, folder, "Tom Clancy's: \"A/B\"?", time));
+    assert(Screenshots::save(tiny, folder, "...", time) && Screenshots::save(tiny, folder, "", time));
     assert(!Screenshots::save({}, folder, "x", time));
     const QStringList files = QDir(folder).entryList(QDir::Files, QDir::Name);
     std::cout << qPrintable(files.join("\n")) << "\n";
