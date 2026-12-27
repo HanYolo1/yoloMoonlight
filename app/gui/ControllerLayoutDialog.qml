@@ -139,7 +139,7 @@ NavigableDialog {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             keyNavigationEnabled: false
-            ScrollBar.vertical: ScrollBar { policy: rows.contentHeight > rows.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+            ScrollBar.vertical: ConsoleScrollBar { policy: rows.contentHeight > rows.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             delegate: ConsoleListRow {
                 id: rowButton
                 width: rows.width - Style.px(12, dialog.hostWindow)

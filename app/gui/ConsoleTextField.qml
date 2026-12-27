@@ -1,11 +1,11 @@
 import QtQuick 2.9
-import QtQuick.Controls 2.5
+import QtQuick.Templates 2.12 as T
 import SdlGamepadKeyNavigation 1.0
 import QtQuick.Window 2.2
 import "ConsoleKeyboardService.js" as Keyboard
 import "ConsoleStyle.js" as Style
 
-TextField {
+T.TextField {
     id: field
     selectByMouse: true
     selectionColor: Style.text
@@ -26,6 +26,18 @@ TextField {
         border.width: Style.px(1, field.Window.window)
         border.color: field.activeFocus ? Style.text : Style.disabled
         ConsoleFocus { focused: field.activeFocus; radius: parent.radius }
+    }
+    // Newer Material styles float the placeholder above the field, where it gets clipped
+    Text {
+        x: field.leftPadding
+        width: field.width - field.leftPadding - field.rightPadding
+        height: field.height
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+        visible: !field.length && !field.preeditText
+        text: field.placeholderText
+        font: field.font
+        color: field.placeholderTextColor
     }
     property bool controllerEditing: SdlGamepadKeyNavigation.inputMethod === "controller"
     function openKeyboard() { Keyboard.openFor(field, Window.window, addressInput || (inputMethodHints & (Qt.ImhDigitsOnly | Qt.ImhFormattedNumbersOnly)) !== 0, null) }

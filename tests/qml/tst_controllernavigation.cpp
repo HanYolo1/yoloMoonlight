@@ -2921,6 +2921,10 @@ ApplicationWindow {
         // Walk a dialog with the D-pad and expect to land on each of its buttons.
         const auto auditDialog = [&](QObject* dialog, const QString& name) {
             audit(name);
+            // Without its window, a dialog keeps the small desktop size
+            if (dialog->metaObject()->indexOfProperty("hostWindow") >= 0 &&
+                    dialog->property("hostWindow").value<QObject*>() != root)
+                problems << name + ": does not scale with the window";
             auto* content = dialog->property("contentItem").value<QQuickItem*>();
             QVERIFY(content && content->parentItem());
             QSet<QQuickItem*> seen{root->activeFocusItem()};
