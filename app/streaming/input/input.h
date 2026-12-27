@@ -5,6 +5,8 @@
 
 #include "SDL_compat.h"
 #include "dualsensetriggers.h"
+#include "gamepadhotkeys.h"
+#include "touchpadmouse.h"
 #include "steamcontroller/steamcontrollersdl.h"
 
 #include <memory>
@@ -30,7 +32,21 @@ struct GamepadState {
 #endif
 
     SDL_TimerID mouseEmulationTimer;
-    uint32_t lastStartDownTime;
+    bool mouseHotkeyHeld;
+    uint32_t mouseHotkeyDownTime;
+    // Gamepad buttons that are holding down a mouse button on the host
+    int mouseButtonsDown;
+
+    // The touchpad moves the host's mouse instead of going to the game
+    bool touchpadMouseActive;
+    TouchpadMouse touchpadMouse;
+    // The mouse button that pressing the touchpad is holding down on the host, or 0
+    int touchpadMouseButton;
+    // Touching fingers, and those that stay ignored until they lift because they
+    // were already down when touchpadMouseActive changed. One bit per finger.
+    uint32_t touchpadFingersDown, touchpadFingersIgnored;
+    // Held buttons that the host must not see
+    int hiddenButtons;
 
     bool clickpadButtonEmulationEnabled;
     bool emulatedClickpadButtonDown;
@@ -45,7 +61,8 @@ struct GamepadState {
     uint32_t lastAccelEventTime;
 #endif
 
-    int buttons;
+    int buttons;     // Sent to the host
+    int heldButtons; // Before button mapping, for hotkeys and mouse control
     short lsX, lsY;
     short rsX, rsY;
     unsigned char lt, rt;
@@ -84,6 +101,8 @@ public:
     void handleControllerAxisEvent(SDL_ControllerAxisEvent* event);
 
     void handleControllerButtonEvent(SDL_ControllerButtonEvent* event);
+
+    void performGamepadHotkey(int action);
 
     void initializeControllers();
 
@@ -173,6 +192,18 @@ private:
 
     void sendGamepadState(GamepadState* state);
 
+    void toggleMouseEmulation(GamepadState* state);
+
+    bool hasMouseTouchpad(GamepadState* state);
+
+    void toggleTouchpadMouse(GamepadState* state);
+
+    void pressTouchpadMouse(GamepadState* state);
+
+    void releaseTouchpadMouse(GamepadState* state);
+
+    void updateSentButtons(GamepadState* state);
+
     void sendGamepadBatteryState(GamepadState* state, SDL_JoystickPowerLevel level);
 
     void updateSteamGamepadMask();
@@ -197,6 +228,9 @@ private:
     Uint32 longPressTimerCallback(Uint32 interval, void* param);
 
     static
+    Uint32 touchpadMessageTimerCallback(Uint32 interval, void* param);
+
+    static
     Uint32 mouseEmulationTimerCallback(Uint32 interval, void* param);
 
     static
@@ -210,7 +244,8 @@ private:
 
     SDL_Window* m_Window;
     bool m_MultiController;
-    bool m_GamepadMouse;
+    GamepadHotkeys::Bindings m_GamepadHotkeys;
+    GamepadHotkeys::ButtonMapping m_GamepadButtonMapping;
     bool m_SwapMouseButtons;
     bool m_ReverseScrollDirection;
     bool m_SwapFaceButtons;
@@ -260,8 +295,7 @@ private:
     SDL_TimerID m_LeftButtonReleaseTimer;
     SDL_TimerID m_RightButtonReleaseTimer;
     SDL_TimerID m_DragTimer;
+    SDL_TimerID m_TouchpadMessageTimer;
     char m_DragButton;
     int m_NumFingersDown;
-
-    static const int k_ButtonMap[];
 };

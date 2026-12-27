@@ -254,6 +254,8 @@ HEADERS += \
     streaming/input/steamcontroller/steamcontrollerhost.h \
     streaming/input/steamcontroller/steamcontrollersdl.h \
     streaming/input/gamepadstickmerge.h \
+    streaming/input/gamepadhotkeys.h \
+    streaming/input/touchpadmouse.h \
     streaming/input/dualsensetriggers.h \
     ../third-party/saxense/packet.h \
     SDL_compat.h \

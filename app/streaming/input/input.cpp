@@ -21,7 +21,8 @@
 
 SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, int streamHeight)
     : m_MultiController(prefs.multiController),
-      m_GamepadMouse(prefs.gamepadMouse),
+      m_GamepadHotkeys(prefs.gamepadHotkeyBindings()),
+      m_GamepadButtonMapping(GamepadHotkeys::resolveMapping(prefs.gamepadButtonMapping(), prefs.swapFaceButtons)),
       m_SwapMouseButtons(prefs.swapMouseButtons),
       m_ReverseScrollDirection(prefs.reverseScrollDirection),
       m_SwapFaceButtons(prefs.swapFaceButtons),
@@ -42,6 +43,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_LeftButtonReleaseTimer(0),
       m_RightButtonReleaseTimer(0),
       m_DragTimer(0),
+      m_TouchpadMessageTimer(0),
       m_DragButton(0),
       m_NumFingersDown(0)
 {
@@ -263,7 +265,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
         // One hidraw node per Bluetooth LE controller (uhid): keep it when its probe is unanswered.
         config.keepUnansweredBleNodes = true;
 #endif
-        m_SteamHost = new SteamControllerHost();
+        m_SteamHost = new SteamControllerHost(m_GamepadHotkeys, prefs.gamepadButtonMapping());
         SteamControllerHost::setActiveGamepadMask(m_GamepadMask);
         m_SteamController = new SteamControllerRunner(config, prefs.steamControllerRumbleHold, m_SteamHost);
     }
@@ -307,6 +309,7 @@ SdlInputHandler::~SdlInputHandler()
     SDL_RemoveTimer(m_LeftButtonReleaseTimer);
     SDL_RemoveTimer(m_RightButtonReleaseTimer);
     SDL_RemoveTimer(m_DragTimer);
+    SDL_RemoveTimer(m_TouchpadMessageTimer);
 
 #if !SDL_VERSION_ATLEAST(2, 0, 9)
     SDL_QuitSubSystem(SDL_INIT_HAPTIC);
