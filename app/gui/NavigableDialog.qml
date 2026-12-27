@@ -1,4 +1,4 @@
-import QtQuick 2.0
+import QtQuick 2.9
 import QtQuick.Controls 2.5
 import QtQuick.Window 2.2
 import SdlGamepadKeyNavigation 1.0
@@ -14,7 +14,7 @@ Dialog {
     padding: Style.px(32, hostWindow)
     font.family: "Inter"
     font.pixelSize: Style.typeSize("body", hostWindow)
-    background: Rectangle { color: Style.raised; radius: Style.px(10, dialog.hostWindow); border.color: Style.outline; border.width: 1 }
+    background: Rectangle { color: Style.raised; radius: Style.px(10, dialog.hostWindow); border.color: Style.outline; border.width: Style.px(1, dialog.hostWindow) }
     Overlay.modal: Rectangle { color: "#99000000" }
     anchors.centerIn: Overlay.overlay
     topPadding: title.length ? 0 : Style.px(32, hostWindow)

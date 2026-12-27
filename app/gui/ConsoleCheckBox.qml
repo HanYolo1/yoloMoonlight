@@ -22,16 +22,16 @@ CheckBox {
     topPadding: desktop ? 11 : Style.px(16, Window.window); bottomPadding: topPadding
     background: Rectangle {
         color: control.activeFocus ? Style.control : control.desktop && control.settingsNavigation.hoverRow === control ? "#232a32" : "transparent"; radius: Style.px(6, control.Window.window)
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Style.outline }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Style.px(1, control.Window.window); color: Style.outline }
         ConsoleFocus { focused: control.activeFocus; radius: Style.px(6, control.Window.window) }
     }
     indicator: Rectangle {
         x: control.width - width - Style.px(16, control.Window.window); y: (control.height-height)/2
         width: control.desktop ? 20 : Style.px(24, control.Window.window); height: width; radius: Style.px(4, control.Window.window)
-        color: control.checked ? (control.desktop ? "#9bcfff" : Style.text) : "transparent"; border.color: control.enabled ? Style.muted : Style.disabled; border.width: 1
+        color: control.checked ? (control.desktop ? "#9bcfff" : Style.text) : "transparent"; border.color: control.enabled ? Style.muted : Style.disabled; border.width: control.desktop ? 1 : Style.px(2, control.Window.window)
         Canvas {
             anchors.fill: parent; visible: control.checked
-            onPaint: { var c=getContext("2d"); c.reset(); c.strokeStyle=Style.background; c.lineWidth=2; c.beginPath(); c.moveTo(width*.23,height*.5); c.lineTo(width*.43,height*.7); c.lineTo(width*.78,height*.28); c.stroke() }
+            onPaint: { var c=getContext("2d"); c.reset(); c.strokeStyle=Style.background; c.lineWidth=Math.max(2, width/10); c.beginPath(); c.moveTo(width*.23,height*.5); c.lineTo(width*.43,height*.7); c.lineTo(width*.78,height*.28); c.stroke() }
             onWidthChanged: requestPaint()
         }
     }

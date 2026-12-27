@@ -338,7 +338,7 @@ FocusScope {
         height: Math.min(Style.px(338, appPage.Window.window), appPage.height * 0.7)
         width: height * 0.72
         color: Style.surface
-        border.width: 1; border.color: Style.outline
+        border.width: Style.px(1, appPage.Window.window); border.color: Style.outline
         Image {
             anchors.fill: parent
             source: Style.placeholder(appPage.selectedApp.boxart) ? "" : appPage.selectedApp.boxart
@@ -360,6 +360,8 @@ FocusScope {
         height: appPage.height - y - Style.px(16, appPage.Window.window)
         contentHeight: detailColumn.height
         clip: true
+        // The stream summary has no controls, so the last action scrolls to it.
+        function revealEnd() { contentY = Math.max(0, contentHeight - height) }
         function reveal(item) {
             var pos = item.mapToItem(contentItem, 0, 0)
             if (pos.y < contentY) contentY = pos.y
@@ -420,7 +422,7 @@ FocusScope {
                 id: streamSettingsButton; width: parent.width; text: qsTr("Stream settings"); textOnly: true; textAlignment: Text.AlignLeft
                 onClicked: { if (typeof window !== "undefined") window.openSettings(0) }
                 KeyNavigation.up: hideButton
-                Keys.onDownPressed: { if (sleepButton.visible) sleepButton.forceActiveFocus() }
+                Keys.onDownPressed: { if (sleepButton.visible && sleepButton.enabled) sleepButton.forceActiveFocus(); else detailScroll.revealEnd() }
             }
             ConsoleListRow {
                 id: sleepButton; objectName: "hostSleepAction"; width: parent.width
@@ -428,9 +430,9 @@ FocusScope {
                 text: qsTr("Sleep PC"); textOnly: true; textAlignment: Text.AlignLeft
                 onClicked: sleepDialog.open()
                 KeyNavigation.up: streamSettingsButton
-                Keys.onDownPressed: { }
+                Keys.onDownPressed: detailScroll.revealEnd()
             }
-            Rectangle { width: parent.width; height: 1; color: Style.outline }
+            Rectangle { width: parent.width; height: Style.px(1, appPage.Window.window); color: Style.outline }
             GridLayout {
                 columns: 2; columnSpacing: Style.px(24, appPage.Window.window); rowSpacing: Style.px(8, appPage.Window.window)
                 readonly property var overrides: appPage.videoOverrides
@@ -450,7 +452,7 @@ FocusScope {
             }
             ConsoleText { role: "caption"; text: qsTr("Requested settings. The negotiated stream mode may differ."); width: parent.width; wrapMode: Text.Wrap }
         }
-        ScrollBar.vertical: ScrollBar { }
+        ScrollBar.vertical: ConsoleScrollBar { }
     }
     GameStreamProfile {
         id: streamProfile

@@ -25,7 +25,7 @@ ComboBox {
     indicator: Canvas {
         x: control.width - width - Style.px(16, control.Window.window); y: (control.height-height)/2
         width: Style.px(12, control.Window.window); height: Style.px(8, control.Window.window)
-        onPaint: { var c=getContext("2d"); c.reset(); c.strokeStyle=Style.muted; c.lineWidth=2; c.beginPath(); c.moveTo(0,0); c.lineTo(width/2,height); c.lineTo(width,0); c.stroke() }
+        onPaint: { var c=getContext("2d"); c.reset(); c.strokeStyle=Style.muted; c.lineWidth=Math.max(2, width/6); c.beginPath(); c.moveTo(0,0); c.lineTo(width/2,height); c.lineTo(width,0); c.stroke() }
         onWidthChanged: requestPaint()
     }
     delegate: ItemDelegate {

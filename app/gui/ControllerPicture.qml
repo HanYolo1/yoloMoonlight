@@ -223,7 +223,7 @@ Item {
             text: picture.sony ? symbols[modelData.mask] : picture.printedName(modelData)
             color: picture.highlighted(modelData) ? Style.background : Style.text
             font.family: "Inter"
-            font.pixelSize: Math.round(14 * picture.unit)
+            font.pixelSize: Math.round(16 * picture.unit)
             font.weight: Font.DemiBold
             x: modelData.x * picture.unit - width / 2
             y: modelData.y * picture.unit - height / 2

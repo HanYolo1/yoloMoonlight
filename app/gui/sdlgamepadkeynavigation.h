@@ -32,6 +32,12 @@ public:
 
     Q_INVOKABLE void disable();
 
+    // While a stream connects, menu navigation is off because the session owns the
+    // controllers. This watches only the Back button and leaves everything else alone.
+    // Stop it before the session starts or finishes using controllers.
+    Q_INVOKABLE void startCancelWatch();
+    Q_INVOKABLE void stopCancelWatch();
+
     Q_INVOKABLE void notifyWindowFocus(bool hasFocus, bool visible = false);
 
     Q_INVOKABLE static void requestWindowActivation(QWindow* window);
@@ -53,6 +59,7 @@ signals:
     void navigationStateChanged();
     void controllerConnected();
     void triggerPressed(int direction);
+    void cancelPressed();
     void buttonCaptureChanged(int buttons);
     // 0 means that the capture was cancelled
     void buttonCaptureFinished(int buttons);
@@ -79,10 +86,19 @@ private:
 
 private slots:
     void onPollingTimerFired();
+    void onCancelTimerFired();
 
 private:
     StreamingPreferences* m_Prefs;
     QTimer* m_PollingTimer;
+    QTimer* m_CancelTimer;
+    struct CancelController {
+        SDL_GameController* controller;
+        bool polled; // The first poll only finds out what is already held
+        bool held;
+    };
+    QList<CancelController> m_CancelControllers;
+    bool m_WatchingCancel = false;
     QList<SDL_GameController*> m_Gamepads;
     bool m_Enabled;
     bool m_UiNavMode;
