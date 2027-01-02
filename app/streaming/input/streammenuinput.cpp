@@ -15,6 +15,7 @@ using Overlay::MenuInput;
 std::atomic<bool> SdlInputHandler::s_MenuOpen { false };
 
 static const char* const KEYBOARD_HINT = "Tab: Switch page     Enter: Select     Esc: Close";
+static const char* const STEAM_CONTROLLER_HINT = "L1/R1: Switch page     A: Select     B: Close";
 
 void SdlInputHandler::setMenuOpen(bool open)
 {
@@ -24,6 +25,7 @@ void SdlInputHandler::setMenuOpen(bool open)
 
     if (open) {
         raiseAllKeys();
+        releaseMouseAndTouch();
 
         for (GamepadState& state : m_GamepadState) {
             if (state.controller == nullptr) {
@@ -76,13 +78,32 @@ void SdlInputHandler::setMenuOpen(bool open)
 #endif
 }
 
+void SdlInputHandler::releaseMouseAndTouch()
+{
+    for (auto it = m_MouseButtonsDown.constBegin(); it != m_MouseButtonsDown.constEnd(); ++it) {
+        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, it.value());
+        m_MenuMouseButtons |= SDL_BUTTON(it.key());
+    }
+    m_MouseButtonsDown.clear();
+
+    for (SDL_TouchFingerEvent event : std::as_const(m_FingersDown)) {
+        if (m_AbsoluteTouchMode) {
+            event.type = SDL_FINGERUP;
+            handleAbsoluteFingerEvent(&event, true);
+        }
+        m_MenuFingers.insert(event.fingerId);
+    }
+    if (!m_AbsoluteTouchMode && !m_FingersDown.isEmpty()) {
+        cancelRelativeTouch();
+    }
+    m_FingersDown.clear();
+}
+
 void SdlInputHandler::handleMenuKey(SDL_KeyboardEvent* event)
 {
     if (event->state == SDL_RELEASED) {
-        m_MenuKeys.remove(event->keysym.scancode);
         return;
     }
-    m_MenuKeys.insert(event->keysym.scancode);
 
     auto* session = Session::get();
     switch (event->keysym.scancode) {
@@ -191,10 +212,15 @@ const char* SdlInputHandler::currentMenuHint()
             return menuHint(&state);
         }
     }
+#if HAVE_STEAM_CONTROLLER_DRIVER
+    if (m_SteamHost != nullptr && SteamControllerHost::buttonsHeld()) {
+        return STEAM_CONTROLLER_HINT;
+    }
+#endif
     return KEYBOARD_HINT;
 }
 
 void SdlInputHandler::handleSteamControllerMenuButtons(int buttons)
 {
-    handleMenuButtons(buttons, "L1/R1: Switch page     A: Select     B: Close");
+    handleMenuButtons(buttons, STEAM_CONTROLLER_HINT);
 }

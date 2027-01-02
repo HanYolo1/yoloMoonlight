@@ -59,7 +59,7 @@ void SdlInputHandler::disableTouchFeedback()
 #endif
 }
 
-void SdlInputHandler::handleAbsoluteFingerEvent(SDL_TouchFingerEvent* event)
+void SdlInputHandler::handleAbsoluteFingerEvent(SDL_TouchFingerEvent* event, bool cancel)
 {
     SDL_Rect src, dst;
     int windowWidth, windowHeight;
@@ -88,7 +88,7 @@ void SdlInputHandler::handleAbsoluteFingerEvent(SDL_TouchFingerEvent* event)
         eventType = LI_TOUCH_EVENT_MOVE;
         break;
     case SDL_FINGERUP:
-        eventType = LI_TOUCH_EVENT_UP;
+        eventType = cancel ? LI_TOUCH_EVENT_CANCEL : LI_TOUCH_EVENT_UP;
         break;
     default:
         return;

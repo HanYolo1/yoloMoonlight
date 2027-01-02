@@ -64,6 +64,8 @@ public:
     // While the stream menu is open, buttons go to the streaming loop as
     // SDL_CODE_STEAM_CONTROLLER_MENU events, and the host sees a neutral controller.
     static void setMenuOpen(bool open);
+    // True if a button is pressed on any announced controller
+    static bool buttonsHeld();
 
     // ----- SteamControllerLink::Listener (driver threads) -----
     void linkConnected(SteamControllerLink& link, int generation) override;

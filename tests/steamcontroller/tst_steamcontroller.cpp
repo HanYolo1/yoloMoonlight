@@ -1237,6 +1237,25 @@ static void testHostStreamMenu()
     send(B_FLAG);
     check(menuPress() == B_FLAG, "menu input resumes with focus");
 
+    send(0);
+    check(!SteamControllerHost::buttonsHeld(), "no buttons are held");
+    send(BACK_FLAG);
+    check(SteamControllerHost::buttonsHeld(), "a held button is known");
+    send(BACK_FLAG | A_FLAG);
+    send(BACK_FLAG);
+    send(BACK_FLAG | LB_FLAG);
+    send(BACK_FLAG | LB_FLAG | RB_FLAG);
+    check(g_SdlEvents.empty(), "the start of a hotkey does not use the menu");
+    send(BACK_FLAG | LB_FLAG | RB_FLAG | X_FLAG);
+    check(g_SdlEvents.size() == 1 && g_SdlEvents[0].user.code == SDL_CODE_STEAM_CONTROLLER_HOTKEY,
+          "the whole hotkey works in the menu");
+    g_SdlEvents.clear();
+    g_HostStates.clear();
+    send(0);
+    check(g_SdlEvents.empty() && g_HostStates.empty(), "releasing the hotkey does nothing");
+    send(B_FLAG);
+    check(menuPress() == B_FLAG, "single buttons use the menu again");
+
     SteamControllerHost::setMenuOpen(false);
     check(g_HostStates.size() == 1 && g_HostStates[0].flags == 0, "the button that closed the menu is hidden from the host");
     g_HostStates.clear();
