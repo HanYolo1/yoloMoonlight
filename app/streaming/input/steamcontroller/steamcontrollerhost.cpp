@@ -333,6 +333,16 @@ void SteamControllerHost::setMenuOpen(bool open)
     if (!r.suppressed) setForwarding(r, !open);
 }
 
+bool SteamControllerHost::buttonsHeld()
+{
+    Registry& r = registry();
+    std::lock_guard<std::mutex> lock(r.mutex);
+    for (const Entry& e : r.entries) {
+        if (r.alive && (e.heldButtons & GamepadHotkeys::AllButtons)) return true;
+    }
+    return false;
+}
+
 bool SteamControllerHost::inputSuppressed()
 {
     Registry& r = registry();
@@ -401,7 +411,8 @@ void SteamControllerHost::linkState(SteamControllerLink& link, int generation, i
         const int buttons = menuButtons(*e, e->menuButtons);
         const int pressed = buttons & ~e->menuButtons;
         e->menuButtons = buttons;
-        if (pressed != 0) {
+        // The start of a hotkey, such as Select with L1, must not move or choose anything
+        if (pressed != 0 && !GamepadHotkeys::startsHotkey(r.hotkeys, e->heldButtons & GamepadHotkeys::AllButtons)) {
             SDL_Event event = {};
             event.type = SDL_USEREVENT;
             event.user.code = SDL_CODE_STEAM_CONTROLLER_MENU;

@@ -599,8 +599,19 @@ void SdlInputHandler::handleTouchFingerEvent(SDL_TouchFingerEvent* event)
         }
         return;
     }
+    if (event->type == SDL_FINGERDOWN) {
+        // A new touch, even if the end of an earlier one got lost
+        m_MenuFingers.remove(event->fingerId);
+    }
     if (m_MenuFingers.contains(event->fingerId)) {
         return;
+    }
+
+    if (event->type == SDL_FINGERUP) {
+        m_FingersDown.remove(event->fingerId);
+    }
+    else {
+        m_FingersDown[event->fingerId] = *event;
     }
 
     if (m_AbsoluteTouchMode) {

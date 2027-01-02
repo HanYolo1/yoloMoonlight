@@ -336,6 +336,9 @@ void SdlInputHandler::performGamepadHotkey(int action)
     default:
         break;
     }
+
+    // Show the new state if the stream menu is open
+    Session::get()->updateMenu();
 }
 
 void SdlInputHandler::releaseGamepadMouseButtons(GamepadState* state)
@@ -502,11 +505,13 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
             // Hotkeys keep working. Turning the touchpad into a mouse has no use here.
             const int hotkey = GamepadHotkeys::pressedAction(m_GamepadHotkeys, state->heldButtons);
             if (hotkey == GamepadHotkeys::NoAction) {
-                handleMenuButtons(button, menuHint(state));
+                // The start of a hotkey, such as Select with L1, must not move or choose anything
+                if (!GamepadHotkeys::startsHotkey(m_GamepadHotkeys, state->heldButtons)) {
+                    handleMenuButtons(button, menuHint(state));
+                }
             }
             else if (hotkey != GamepadHotkeys::Disconnect || qgetenv("NO_GAMEPAD_QUIT") != "1") {
                 performGamepadHotkey(hotkey);
-                Session::get()->updateMenu();
             }
             return;
         }

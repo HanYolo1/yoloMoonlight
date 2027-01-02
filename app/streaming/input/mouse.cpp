@@ -23,6 +23,8 @@ void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
         m_MenuMouseButtons |= menuButton;
         return;
     }
+    // A new press, even if the release of an earlier one got lost
+    m_MenuMouseButtons &= ~menuButton;
 
     if (!isCaptureActive()) {
         if (event->button == SDL_BUTTON_LEFT && event->state == SDL_RELEASED &&
@@ -72,6 +74,13 @@ void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
             button = BUTTON_LEFT;
         else if (button == BUTTON_LEFT)
             button = BUTTON_RIGHT;
+    }
+
+    if (event->state == SDL_PRESSED) {
+        m_MouseButtonsDown[event->button] = button;
+    }
+    else {
+        m_MouseButtonsDown.remove(event->button);
     }
 
     LiSendMouseButtonEvent(event->state == SDL_PRESSED ?

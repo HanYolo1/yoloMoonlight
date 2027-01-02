@@ -56,6 +56,7 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         // Toggle the stats overlay
         Session::get()->getOverlayManager().setOverlayState(Overlay::OverlayDebug,
                                                             !Session::get()->getOverlayManager().isStatsEnabled());
+        Session::get()->updateMenu();
         break;
 
     case KeyComboToggleTimingGraph:
@@ -64,6 +65,7 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
 
         Session::get()->getOverlayManager().setTimingGraphState(
             !Session::get()->getOverlayManager().isTimingGraphEnabled());
+        Session::get()->updateMenu();
         break;
 
     case KeyComboToggleMouseMode:
@@ -71,6 +73,7 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
                     "Detected mouse mode toggle combo");
 
         toggleMouseMode();
+        Session::get()->updateMenu();
         break;
 
     case KeyComboToggleMenu:
@@ -192,6 +195,9 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
 
 void SdlInputHandler::toggleMouseMode()
 {
+    // Changing it in the stream menu must not capture a mouse that was released on purpose
+    const bool capture = isCaptureActive() || !s_MenuOpen;
+
     // Uncapture input
     setCaptureActive(false);
 
@@ -199,7 +205,7 @@ void SdlInputHandler::toggleMouseMode()
     m_AbsoluteMouseMode = !m_AbsoluteMouseMode;
 
     // Recapture input
-    setCaptureActive(true);
+    setCaptureActive(capture);
 }
 
 void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
@@ -249,7 +255,7 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
         }
     }
 
-    if (s_MenuOpen || (event->state == SDL_RELEASED && m_MenuKeys.contains(event->keysym.scancode))) {
+    if (s_MenuOpen) {
         handleMenuKey(event);
         return;
     }
@@ -506,8 +512,10 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
     if (event->state == SDL_PRESSED) {
         m_KeysDown.insert(keyCode);
     }
-    else {
-        m_KeysDown.remove(keyCode);
+    else if (!m_KeysDown.remove(keyCode)) {
+        // The host never saw this press, such as one in the stream menu, or the key was
+        // already raised when the menu opened
+        return;
     }
 
     LiSendKeyboardEvent2(0x8000 | keyCode,

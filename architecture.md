@@ -2308,7 +2308,10 @@ pending shortcut events. On SDL controllers with one touchpad, `ToggleTouchpad` 
 its touches and click from the controller to the host's mouse until toggled again or
 the controller disconnects. The gestures are in
 [touchpadmouse.h](app/streaming/input/touchpadmouse.h). Buttons held for a hotkey stay
-hidden from the host, on both input paths, until each one is released. Focus suppression neither triggers a shortcut nor replays
+hidden from the host, on both input paths, until each one is released. Opening the stream
+menu releases everything that the host sees as held, including mouse buttons and touches,
+and the host gets no later release for them. In the menu, buttons that look like the start
+of a hotkey do nothing until the hotkey is complete. Focus suppression neither triggers a shortcut nor replays
 a held combination to the host.
 
 Windows/Linux DualSense waveform feedback (updated 2026-10-05) runs separately

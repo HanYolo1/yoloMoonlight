@@ -233,13 +233,15 @@ private:
     void steamControllerDisconnected(int linkId, int generation);
 #endif
 
-    void handleAbsoluteFingerEvent(SDL_TouchFingerEvent* event);
+    void handleAbsoluteFingerEvent(SDL_TouchFingerEvent* event, bool cancel = false);
 
     void emulateAbsoluteFingerEvent(SDL_TouchFingerEvent* event);
 
     void disableTouchFeedback();
 
     void handleRelativeFingerEvent(SDL_TouchFingerEvent* event);
+
+    void cancelRelativeTouch();
 
     void performSpecialKeyCombo(KeyCombo combo);
 
@@ -254,6 +256,8 @@ private:
     void releaseGamepadMouseButtons(GamepadState* state);
 
     void liftTouchpadFingers(GamepadState* state);
+
+    void releaseMouseAndTouch();
 
     static
     Uint32 longPressTimerCallback(Uint32 interval, void* param);
@@ -288,10 +292,12 @@ private:
 
     // Read by the mouse emulation timer
     static std::atomic<bool> s_MenuOpen;
-    // Pressed while the menu was open. The host must not see their release.
-    QSet<int> m_MenuKeys;
+    // Pressed while the menu was open, or released for it. The host must not see their release.
     uint32_t m_MenuMouseButtons;
     QSet<SDL_FingerID> m_MenuFingers;
+    // What the host sees as pressed: SDL mouse button to Limelight button, and the last event of each finger
+    QHash<int, int> m_MouseButtonsDown;
+    QHash<SDL_FingerID, SDL_TouchFingerEvent> m_FingersDown;
 
     int m_GamepadMask;
     GamepadState m_GamepadState[MAX_GAMEPADS];

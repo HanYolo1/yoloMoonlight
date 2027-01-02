@@ -39,5 +39,6 @@ run_suite pyrowave/udpaddress tst_pyrowaveudpaddress
 run_suite pyrowave/d3d11interop tst_pyrowaved3d11interop
 run_suite input/gamepadhotkeys tst_gamepadhotkeys
 run_suite input/touchpadmouse tst_touchpadmouse
+run_suite input/streammenuinput tst_streammenuinput
 run_suite power/poweractions tst_poweractions
 run_suite backend/pairing tst_pairing

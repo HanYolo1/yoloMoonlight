@@ -88,7 +88,7 @@ inline int pressedAction(const Bindings& bindings, int buttons)
 }
 
 // True if these buttons look like the start of a press hotkey, so that mouse control
-// doesn't click with the rest of it. Buttons that mouse control uses itself don't count
+// and the stream menu don't act on the rest of it. Buttons that those use don't count
 // on their own: only another one, such as Select, shows that a hotkey is meant.
 inline bool startsHotkey(const Bindings& bindings, int buttons)
 {
